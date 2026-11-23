@@ -97,6 +97,46 @@ class TUWorkflowTests(unittest.TestCase):
         form["nomor_surat_custom"] = "MANUAL/2026/TEST"
         self.assertEqual(self.generate(form=form).status_code, 422)
 
+    def test_archive_is_admin_only_and_keeps_generated_document(self):
+        operator_token = self.login()
+        form = self.form()
+        generated = self.generate(form=form, token=operator_token)
+        self.assertEqual(generated.status_code, 200)
+
+        with closing(sqlite3.connect(self.database)) as conn:
+            row = conn.execute(
+                "SELECT id, status FROM riwayat_surat WHERE request_id = ?",
+                (form["request_id"],),
+            ).fetchone()
+            archive = conn.execute(
+                "SELECT filename, mimetype, content, sha256 FROM arsip_surat WHERE riwayat_id = ?",
+                (row[0],),
+            ).fetchone()
+        self.assertEqual(row[1], "generated")
+        self.assertIsNotNone(archive)
+        self.assertEqual(archive[1], generated.mimetype)
+        self.assertEqual(archive[2], generated.data)
+
+        for path in ("/admin/archive", f"/admin/archive/{row[0]}/download"):
+            self.assertEqual(self.client.get(path).status_code, 403, path)
+
+        self.login("admin-tu")
+        page = self.client.get("/admin/archive")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"Unduh dokumen", page.data)
+        download = self.client.get(f"/admin/archive/{row[0]}/download")
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(download.data, generated.data)
+
+        operator_client = self.app.test_client()
+        operator_token = self.login(client=operator_client)
+        repeated = self.generate(client=operator_client, form=form, token=operator_token)
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(
+            self.client.get(f"/admin/archive/{row[0]}/download").data,
+            generated.data,
+        )
+
     def test_absolute_session_expiry_denies_api_and_preserves_relogin_path(self):
         self.login()
         with self.client.session_transaction() as session:

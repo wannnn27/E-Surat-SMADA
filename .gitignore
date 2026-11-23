@@ -22,6 +22,10 @@ Thumbs.db
 .coverage
 .pytest_cache/
 
+# Output sementara hasil render/review dokumen riset.
+/docs/research_brief_qa/
+/docs/worksheet-skripsi/qa*/
+
 # DOCX referensi mentah dari pengguna dapat memuat PII. Hanya template yang
 # telah dinormalisasi di active/, legacy/, dan master/ yang boleh dilacak.
 /templates_surat/*.docx

@@ -3,7 +3,10 @@
 {% block eyebrow %}Pemeriksaan administrasi{% endblock %}
 {% block heading %}{{ item.nomor_surat or 'Riwayat surat' }}{% endblock %}
 {% block description %}{{ item.jenis_surat }}{% endblock %}
-{% block actions %}<a class="admin-btn admin-btn-secondary" href="{{ url_for('admin_history') }}">Kembali ke riwayat</a>{% endblock %}
+{% block actions %}
+  {% if role == 'admin' %}<a class="admin-btn admin-btn-secondary" href="{{ url_for('admin_archive') }}">Buka arsip surat</a>{% endif %}
+  <a class="admin-btn admin-btn-secondary" href="{{ url_for('admin_history') }}">Kembali ke riwayat</a>
+{% endblock %}
 {% block content %}
 <section class="admin-panel tu-detail-panel">
   <h2>Informasi surat</h2>
@@ -22,7 +25,7 @@
     <div><dt>Alasan pembatalan</dt><dd>{{ item.cancel_reason or '-' }}</dd></div>
     {% endif %}
   </dl>
-  <p class="tu-support-note">Status dokumen dibuat berarti file berhasil dihasilkan. Pemeriksaan isi, pencetakan, dan pengesahan tetap mengikuti prosedur sekolah. Riwayat ini berisi catatan administrasi; simpan file Word atau PDF di arsip sekolah setelah diunduh.</p>
+  <p class="tu-support-note">Status dokumen dibuat berarti file berhasil dihasilkan. Pemeriksaan isi, pencetakan, dan pengesahan tetap mengikuti prosedur sekolah. {% if role == 'admin' %}Berkas arsip digital dapat dibuka dari menu Arsip Surat jika tersedia.{% else %}Riwayat ini menampilkan catatan administrasi; akses arsip digital hanya tersedia bagi admin.{% endif %}</p>
   {% if item.status == 'failed' %}<p class="admin-alert error">Jangan mengambil nomor baru sebelum memeriksa permintaan sebelumnya. Bila formulir masih terbuka, ulangi unduhan pada formulir yang sama; hubungi admin bila tidak dapat dilanjutkan.</p>{% endif %}
 </section>
 {% endblock %}

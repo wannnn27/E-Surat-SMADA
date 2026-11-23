@@ -14,7 +14,7 @@ import sqlite3
 import threading
 import time
 from collections import defaultdict, deque
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Mapping, cast
 
@@ -60,6 +60,12 @@ from .database import (
     verify_postgres_runtime,
 )
 from .errors import DataValidationError, RequestValidationError
+from .archive_service import document_response, load_document, store_generated_document
+from .history_repository import (
+    load_archive_file_ids,
+    load_history_export,
+    load_history_page as query_history_page,
+)
 from .letters import (
     _json_error,
     _public_info,
@@ -302,6 +308,8 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
             "api_list_riwayat",
         }
         admin_endpoints = {
+            "admin_archive",
+            "admin_archive_download",
             "admin_history_cancel",
             "admin_templates",
             "admin_template_delete",
@@ -873,112 +881,20 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         ]
         return jsonify(records[:30])
 
-    def history_filter_sql() -> tuple[str, list[Any]]:
-        query = _request_value(request.args, "q").casefold()
-        status = _request_value(request.args, "status").casefold()
-        jenis = _request_value(request.args, "jenis")
-        operator = _request_value(request.args, "operator")
-        start_text = _request_value(request.args, "start")
-        end_text = _request_value(request.args, "end")
-        if len(query) > MAX_QUERY_LENGTH:
-            raise RequestValidationError(
-                "Kueri riwayat terlalu panjang", {"q": "maksimal 100 karakter"}
-            )
-        if status and status not in {"rendering", "generated", "failed", "cancelled"}:
-            raise RequestValidationError(
-                "Status riwayat tidak valid", {"status": "tidak dikenal"}
-            )
-        if jenis and not TEMPLATE_KEY_RE.fullmatch(jenis):
-            raise RequestValidationError(
-                "Jenis surat riwayat tidak valid", {"jenis": "tidak dikenal"}
-            )
-        if operator and not USERNAME_RE.fullmatch(operator):
-            raise RequestValidationError("Operator riwayat tidak valid", {"operator": "username tidak valid"})
-        dates: dict[str, date] = {}
-        for name, value in (("start", start_text), ("end", end_text)):
-            if value:
-                try:
-                    if not DATE_RE.fullmatch(value):
-                        raise ValueError("format")
-                    dates[name] = date.fromisoformat(value)
-                except ValueError as exc:
-                    raise RequestValidationError(
-                        "Tanggal filter tidak valid", {name: "gunakan tanggal YYYY-MM-DD yang valid"}
-                    ) from exc
-        if "start" in dates and "end" in dates and dates["start"] > dates["end"]:
-            raise RequestValidationError("Tanggal awal harus sebelum atau sama dengan tanggal akhir", {"end": "rentang terbalik"})
-
-        clauses: list[str] = []
-        params: list[Any] = []
-        if query:
-            clauses.append(
-                "(LOWER(nomor_surat) LIKE ? ESCAPE '!' OR LOWER(nama_pemohon) LIKE ? ESCAPE '!' "
-                "OR LOWER(id_pemohon) LIKE ? ESCAPE '!' OR LOWER(keperluan) LIKE ? ESCAPE '!')"
-            )
-            pattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
-            params.extend([pattern, pattern, pattern, pattern])
-        if status:
-            clauses.append("status = ?")
-            params.append(status)
-        if jenis:
-            clauses.append("jenis_key = ?")
-            params.append(jenis)
-        if operator:
-            clauses.append("created_by = ?")
-            params.append(operator)
-        postgres = _is_postgres(app.config["DATABASE"])
-        for name, comparison in (("start", ">="), ("end", "<")):
-            if name not in dates:
-                continue
-            boundary = datetime.combine(dates[name], datetime.min.time(), tzinfo=WIB)
-            if name == "end":
-                try:
-                    boundary += timedelta(days=1)
-                except OverflowError as exc:
-                    raise RequestValidationError("Tanggal akhir di luar jangkauan", {"end": "tanggal terlalu besar"}) from exc
-            clauses.append(f"created_at {comparison} ?" if postgres else f"datetime(created_at) {comparison} datetime(?)")
-            params.append(boundary.isoformat())
-        where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-        return where_sql, params
-
-    def load_history_page(page: int, per_page: int, *, clamp_page: bool = False):
-        where_sql, params = history_filter_sql()
-        database = app.config["DATABASE"]
-        postgres = _is_postgres(database)
-        history_table = _table("riwayat_surat", postgres)
-        conn = _connect_db(database)
-        try:
-            count_row = conn.execute(
-                _sql(
-                    f"SELECT COUNT(*) AS total FROM {history_table}{where_sql}",
-                    postgres,
-                ),
-                params,
-            ).fetchone()
-            if count_row is None:
-                raise RuntimeError("Database tidak mengembalikan jumlah riwayat surat")
-            total = int(count_row["total"])
-            pages = (total + per_page - 1) // per_page
-            if clamp_page:
-                page = min(page, max(pages, 1))
-            rows = conn.execute(
-                _sql(f"""
-                SELECT id, created_at, updated_at, jenis_surat, jenis_key, nomor_surat,
-                       nama_pemohon, id_pemohon, kategori, keperluan, status, request_id,
-                       created_by, created_by_role, cancelled_at, cancelled_by, cancel_reason
-                FROM {history_table}{where_sql} ORDER BY id DESC LIMIT ? OFFSET ?
-                """, postgres),
-                [*params, per_page, (page - 1) * per_page],
-            ).fetchall()
-        finally:
-            conn.close()
-        return {
-            "items": [dict(row) for row in rows],
-            "page": page,
-            "per_page": per_page,
-            "total": total,
-            "pages": pages,
-        }
+    def load_history_page(
+        page: int,
+        per_page: int,
+        *,
+        clamp_page: bool = False,
+        force_status: str | None = None,
+    ):
+        return query_history_page(
+            page,
+            per_page,
+            request.args,
+            clamp_page=clamp_page,
+            force_status=force_status,
+        )
 
     @app.get("/admin/history")
     def admin_history():
@@ -1034,6 +950,64 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
             }
         )
         return render_template("admin_history.html", **context)
+
+    @app.get("/admin/archive")
+    def admin_archive():
+        try:
+            page = max(1, int(request.args.get("page", "1")))
+        except ValueError:
+            page = 1
+        history = load_history_page(page, 20, clamp_page=True, force_status="generated")
+        stored_ids = load_archive_file_ids([item["id"] for item in history["items"]])
+        for item in history["items"]:
+            item["created_at_display"] = format_admin_timestamp(item.get("created_at"))
+            item["has_file"] = item["id"] in stored_ids
+
+        filters = {
+            "q": _request_value(request.args, "q"),
+            "jenis": _request_value(request.args, "jenis"),
+            "start": _request_value(request.args, "start"),
+            "end": _request_value(request.args, "end"),
+        }
+        filter_args: dict[str, Any] = {key: value for key, value in filters.items() if value}
+        context = admin_shell_context("archive")
+        context.update(
+            {
+                "history": history,
+                "filters": filters,
+                "letter_types": [
+                    {"key": key, "label": info["label"]}
+                    for key, info in letter_registry().items()
+                ],
+                "export_url": url_for(
+                    "api_export_history", status="generated", **filter_args
+                ),
+                "previous_url": (
+                    url_for("admin_archive", page=history["page"] - 1, **filter_args)
+                    if history["page"] > 1
+                    else ""
+                ),
+                "next_url": (
+                    url_for("admin_archive", page=history["page"] + 1, **filter_args)
+                    if history["page"] < history["pages"]
+                    else ""
+                ),
+                "success": _request_value(request.args, "success"),
+                "error": _request_value(request.args, "error"),
+            }
+        )
+        return render_template("admin_archive.html", **context)
+
+    @app.get("/admin/archive/<int:record_id>/download")
+    def admin_archive_download(record_id: int):
+        document = load_document(record_id)
+        if document is None:
+            raise RequestValidationError(
+                "File surat tidak tersedia pada arsip digital",
+                {"archive": "record lama hanya memiliki metadata riwayat"},
+                404,
+            )
+        return document_response(document)
 
     @app.get("/admin/history/<int:record_id>")
     def admin_history_detail(record_id: int):
@@ -1115,23 +1089,7 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
 
     @app.get("/api/history/export.csv")
     def api_export_history():
-        where_sql, params = history_filter_sql()
-        database = app.config["DATABASE"]
-        postgres = _is_postgres(database)
-        history_table = _table("riwayat_surat", postgres)
-        conn = _connect_db(database)
-        try:
-            rows = conn.execute(
-                _sql(f"""
-                SELECT created_at, nomor_surat, jenis_surat, status, nama_pemohon,
-                       id_pemohon, kategori, keperluan, created_by, created_by_role,
-                       cancelled_at, cancelled_by, cancel_reason
-                FROM {history_table}{where_sql} ORDER BY id DESC
-                """, postgres),
-                params,
-            ).fetchall()
-        finally:
-            conn.close()
+        rows = load_history_export(request.args)
 
         def safe_csv_cell(value: Any) -> str:
             text_value = "" if value is None else str(value)
@@ -1304,8 +1262,19 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
             if output_format == "pdf"
             else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         )
+        document_content = buf.getvalue()
+        try:
+            store_generated_document(
+                int(reservation["id"]), filename, mimetype, document_content
+            )
+        except DATABASE_ERRORS:
+            app.logger.exception("Gagal menyimpan hasil surat ke arsip digital")
+            return _json_error(
+                "Dokumen gagal disimpan ke arsip; unduhan belum dapat diberikan",
+                500,
+            )
         response = send_file(
-            buf,
+            io.BytesIO(document_content),
             as_attachment=True,
             download_name=filename,
             mimetype=mimetype,

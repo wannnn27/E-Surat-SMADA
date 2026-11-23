@@ -5,6 +5,29 @@ data master resmi. Aplikasi memvalidasi identitas, mengalokasikan nomor secara
 transaksional, mencatat aktor, dan menyediakan riwayat yang dapat dicari,
 dibatalkan tanpa memakai ulang nomor, serta diekspor ke CSV.
 
+## Peta repository
+
+```text
+app.py                 Entry point WSGI dan server lokal
+esurat/application.py  Factory Flask dan HTTP routes
+esurat/*_repository.py Query database untuk satu domain
+esurat/*_service.py    Aturan bisnis dan orkestrasi fitur
+esurat/database.py     Koneksi, schema, migrasi, dan operasi inti persisten
+templates/             Halaman Jinja
+static/                JavaScript, CSS, dan aset browser
+templates_surat/       DOCX aktif, referensi legacy, dan master kop
+tests/                 Test alur dan fixture sintetis
+scripts/               Operasi import, backup, migrasi, dan QA
+supabase/migrations/   Migrasi PostgreSQL yang dijalankan berurutan
+docs/                  Panduan operasional, audit, dan keputusan produk
+```
+
+Pola penempatan pekerjaan: route hanya mengurus HTTP dan otorisasi; query
+berparameter ditempatkan pada repository; aturan bisnis lintas langkah berada
+pada service; `database.py` mengelola koneksi serta skema. Letakkan fixture
+sintetis di `tests/fixtures/`; master produksi, secret, database, backup, dan
+hasil render sementara tetap di luar Git.
+
 > **Status rilis:** kode saat ini adalah kandidat **pilot internal terbatas**,
 > belum rilis produksi. Data pribadi telah dikeluarkan dari Git index pada
 > working tree ini, tetapi data masih pernah masuk history/remote GitHub. History,
@@ -47,9 +70,12 @@ Kontrol yang tersedia pada kandidat ini:
 - nomor manual hanya untuk admin;
 - audit aktor bernama, filter tanggal WIB/operator dan detail riwayat,
   pencarian/pagination data master, panduan TU dalam aplikasi, pembatalan bernomor,
-  ekspor CSV, dan template tambahan persisten di database privat;
+  ekspor CSV, arsip dokumen DOCX/PDF yang dapat diunduh admin, dan template tambahan persisten di database privat;
 - fail-fast bila data/template/database persisten tidak tersedia;
 - unduhan Word dan PDF memakai template, nomor surat, serta entri riwayat yang sama;
+- hasil DOCX/PDF baru tersimpan di tabel arsip database privat; hanya admin dapat
+  membuka `/admin/archive` dan mengunduh berkasnya. Riwayat sebelum fitur ini
+  hanya memiliki metadata dan tidak memiliki file yang bisa dipulihkan;
 - CI dengan fixture sintetis dan pemeriksaan agar data operasional tidak masuk
   kembali ke Git.
 
@@ -168,7 +194,10 @@ python scripts/provision_vercel.py --project-ref <project-ref> --region <region>
 ```
 
 Jalankan seluruh migrasi di `supabase/migrations/` secara berurutan, termasuk
-migrasi role runtime dan tabel `custom_templates`, sebelum provisioning. Password
+migrasi role runtime, tabel `custom_templates`, dan arsip surat, sebelum provisioning.
+Untuk deployment yang sudah berjalan, terapkan migrasi baru sebelum memperbarui
+versi aplikasi karena startup PostgreSQL sekarang memverifikasi tabel arsip.
+Password
 database Supabase hanya dipakai selama proses dan tidak disimpan; password login
 admin dipilih oleh administrator pada prompt lokal.
 

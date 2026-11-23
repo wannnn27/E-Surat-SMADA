@@ -31,6 +31,9 @@
           <i class="fa-solid fa-clock-rotate-left"></i><span>Riwayat Surat</span>
         </a>
         {% if role == 'admin' %}
+        <a class="admin-nav-item{% if active_page == 'archive' %} active{% endif %}" href="{{ url_for('admin_archive') }}"{% if active_page == 'archive' %} aria-current="page"{% endif %}>
+          <i class="fa-solid fa-box-archive"></i><span>Arsip Surat</span>
+        </a>
         <a class="admin-nav-item{% if active_page == 'templates' %} active{% endif %}" href="{{ url_for('admin_templates') }}"{% if active_page == 'templates' %} aria-current="page"{% endif %}>
           <i class="fa-solid fa-file-word"></i><span>Template Surat</span>
           <span class="admin-nav-count">{{ total_template_count }}</span>

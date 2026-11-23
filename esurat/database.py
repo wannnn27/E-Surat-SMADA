@@ -44,7 +44,13 @@ def _is_postgres(database: Path | str) -> bool:
 def _table(name: str, postgres: bool) -> LiteralString:
     """Kembalikan nama tabel statis yang aman untuk backend aktif."""
 
-    if name not in {"custom_templates", "master_data", "nomor_counter", "riwayat_surat"}:
+    if name not in {
+        "custom_templates",
+        "master_data",
+        "nomor_counter",
+        "riwayat_surat",
+        "arsip_surat",
+    }:
         raise ValueError(f"Nama tabel tidak dikenal: {name}")
     # ``name`` hanya boleh berasal dari allowlist di atas. Cast ini memberi tahu
     # type checker bahwa hasilnya aman dipakai sebagai identifier SQL internal.
@@ -281,7 +287,20 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS ix_riwayat_status_updated ON riwayat_surat(status, updated_at)"
         )
-        conn.execute("PRAGMA user_version = 5")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS arsip_surat (
+                riwayat_id INTEGER PRIMARY KEY REFERENCES riwayat_surat(id) ON DELETE CASCADE,
+                filename TEXT NOT NULL,
+                mimetype TEXT NOT NULL,
+                content BLOB NOT NULL,
+                sha256 TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_arsip_surat_created ON arsip_surat(created_at)")
+        conn.execute("PRAGMA user_version = 6")
         conn.commit()
     except Exception:
         conn.rollback()
@@ -366,6 +385,18 @@ def _init_postgres(database_url: str) -> None:
             )
             """
         )
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS {_table('arsip_surat', True)} (
+                riwayat_id BIGINT PRIMARY KEY REFERENCES {_table('riwayat_surat', True)}(id) ON DELETE CASCADE,
+                filename TEXT NOT NULL,
+                mimetype TEXT NOT NULL,
+                content BYTEA NOT NULL,
+                sha256 TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
         custom_table = _table("custom_templates", True)
         conn.execute(
             f"ALTER TABLE {custom_table} ADD COLUMN IF NOT EXISTS person_mode "
@@ -408,7 +439,11 @@ def _init_postgres(database_url: str) -> None:
             "CREATE INDEX IF NOT EXISTS ix_riwayat_status_updated "
             f"ON {_table('riwayat_surat', True)}(status, updated_at DESC)"
         )
-        for table_name in ("riwayat_surat", "nomor_counter", "master_data", "custom_templates"):
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS ix_arsip_surat_created "
+            f"ON {_table('arsip_surat', True)}(created_at DESC)"
+        )
+        for table_name in ("riwayat_surat", "nomor_counter", "master_data", "custom_templates", "arsip_surat"):
             table = _table(table_name, True)
             conn.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
             conn.execute(f"REVOKE ALL ON TABLE {table} FROM anon, authenticated, service_role")
@@ -442,6 +477,10 @@ def verify_postgres_runtime(database_url: str) -> None:
         conn.execute(
             f"SELECT id, request_id, nomor_surat, status "
             f"FROM {_table('riwayat_surat', True)} LIMIT 0"
+        ).fetchall()
+        conn.execute(
+            f"SELECT riwayat_id, filename, mimetype, content, sha256 "
+            f"FROM {_table('arsip_surat', True)} LIMIT 0"
         ).fetchall()
         conn.execute(
             f"SELECT key, person_mode, max_people, fields_json, content "

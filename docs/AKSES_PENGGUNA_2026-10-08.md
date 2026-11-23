@@ -18,7 +18,10 @@ penomoran, dan perlindungan pengulangan permintaan tetap berlaku.
 ## Admin
 
 Klik Login Admin atau buka `/login`. Panel, riwayat, ekspor, template, nomor
-manual, dan pembatalan tetap memerlukan otorisasi. Akun operator lama tetap
+manual, pembatalan, serta **Arsip Surat** tetap memerlukan otorisasi admin.
+Arsip Surat menyimpan file DOCX/PDF untuk surat yang berhasil dibuat setelah
+fitur arsip tersedia. Riwayat lama tetap menampilkan metadata tanpa file digital
+terlampir. Akun operator lama tetap
 didukung untuk kompatibilitas staf internal; pengguna umum tidak memerlukannya.
 
 ## Konfigurasi

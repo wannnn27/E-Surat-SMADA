@@ -10,6 +10,9 @@ from unittest.mock import MagicMock, patch
 
 import esurat
 from esurat import database as database_module
+from esurat import archive_service, history_repository
+from esurat.errors import RequestValidationError
+from flask import Flask
 from scripts.backup_data import create_backup
 from scripts.migrate_sqlite_to_postgres import _counter_seeds, _timestamp
 from scripts.provision_vercel import _pooler_url
@@ -67,6 +70,51 @@ class BackupWorkflowTests(unittest.TestCase):
 
 
 class DatabaseMigrationTests(unittest.TestCase):
+    def test_archive_integrity_is_verified_before_download(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="esurat-archive-integrity-") as temp_dir:
+            database = Path(temp_dir) / "archive.sqlite3"
+            esurat.init_db(database)
+            conn = sqlite3.connect(database)
+            try:
+                conn.execute(
+                    "INSERT INTO riwayat_surat (created_at, status) VALUES (?, 'generated')",
+                    ("2026-08-23T10:30:00+07:00",),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            app = Flask(__name__)
+            app.config.update(DATABASE=database, NOW_FUNC=lambda: datetime(2026, 8, 23, 10, 30, tzinfo=esurat.WIB))
+            content = b"dokumen-sintetis"
+            with app.app_context():
+                archive_service.store_generated_document(
+                    1, "contoh.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", content
+                )
+                self.assertEqual(archive_service.load_document(1)["content"], content)
+                conn = sqlite3.connect(database)
+                try:
+                    conn.execute("UPDATE arsip_surat SET sha256 = ? WHERE riwayat_id = 1", ("0" * 64,))
+                    conn.commit()
+                finally:
+                    conn.close()
+                with self.assertRaises(RequestValidationError):
+                    archive_service.load_document(1)
+
+    def test_history_filter_escapes_like_wildcards_and_forces_archive_status(self) -> None:
+        with Flask(__name__).app_context():
+            from flask import current_app
+
+            current_app.config["DATABASE"] = Path("local-test.sqlite3")
+            where, params = history_repository.build_history_filter(
+                {"q": "100%_!", "status": "failed", "jenis": "izin_guru"},
+                force_status="generated",
+            )
+        self.assertIn("status = ?", where)
+        self.assertIn("jenis_key = ?", where)
+        self.assertEqual(params[0], "%100!%!_!!%")
+        self.assertIn("generated", params)
+        self.assertNotIn("failed", params)
+
     def test_pooler_url_encodes_credentials_and_requires_ssl(self) -> None:
         url = _pooler_url(
             "abcdefghijklmnopqrst",
@@ -92,7 +140,9 @@ class DatabaseMigrationTests(unittest.TestCase):
         self.assertIn("create schema if not exists esurat", statements)
         self.assertIn("create table if not exists esurat.master_data", statements)
         self.assertIn("create table if not exists esurat.custom_templates", statements)
+        self.assertIn("create table if not exists esurat.arsip_surat", statements)
         self.assertIn("alter table esurat.riwayat_surat enable row level security", statements)
+        self.assertIn("alter table esurat.arsip_surat enable row level security", statements)
         self.assertIn("revoke all on table esurat.master_data", statements)
         connection.commit.assert_called_once_with()
         connection.close.assert_called_once_with()
@@ -115,7 +165,7 @@ class DatabaseMigrationTests(unittest.TestCase):
             str(call.args[0]).strip().casefold()
             for call in connection.execute.call_args_list
         ]
-        self.assertEqual(len(statements), 4)
+        self.assertEqual(len(statements), 5)
         self.assertTrue(all(statement.startswith("select ") for statement in statements))
         self.assertTrue(all("esurat." in statement for statement in statements))
         connection.commit.assert_not_called()
@@ -188,7 +238,7 @@ class DatabaseMigrationTests(unittest.TestCase):
                 version = migrated.execute("PRAGMA user_version").fetchone()[0]
             finally:
                 migrated.close()
-            self.assertEqual(version, 5)
+            self.assertEqual(version, 6)
             self.assertEqual(row["nomor_surat"], "800/001/SMADA/2026")
             self.assertEqual(row["status"], "generated")
             self.assertEqual(row["created_by"], "legacy")
