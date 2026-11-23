@@ -96,7 +96,7 @@ fallback database demo/sementara sudah dihapus.
 
 ## Instalasi pengembangan
 
-Persyaratan: Python 3.10+, browser modern, serta Microsoft Word/aplikasi DOCX
+Persyaratan: Python 3.11+, browser modern, serta Microsoft Word/aplikasi DOCX
 yang ditetapkan sekolah untuk pemeriksaan hasil.
 
 ```powershell
@@ -285,7 +285,7 @@ python -m pyrefly check --config pyrefly.toml --min-severity warn
 ```
 
 QA DOCX selalu memakai data sintetis dari `tests/fixtures/`, bukan master
-produksi. Workflow CI menjalankan pemeriksaan yang sama pada Python 3.10 dan
+produksi. Workflow CI menjalankan pemeriksaan yang sama pada Python 3.11 dan
 3.14. Pemeriksaan Word, Print Preview, printer nyata, HTTPS, backup/restore, dan
 rekonsiliasi nomor tetap gate manual sekolah.
 

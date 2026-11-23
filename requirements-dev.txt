@@ -6,3 +6,6 @@ bandit==1.9.4
 pyrefly==1.2.0
 types-reportlab==4.5.1.20260827
 types-waitress==3.0.1.20260724
+# pip-audit scans the complete CI environment, including tooling dependencies.
+filelock>=4.2.1
+setuptools>=84.1.0

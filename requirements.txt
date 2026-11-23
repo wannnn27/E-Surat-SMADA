@@ -4,6 +4,8 @@ openpyxl==3.1.5
 psycopg[binary]==3.2.10
 python-docx==1.2.0
 reportlab==5.0.1
+# Keep the image decoder on a release that includes current security fixes.
+Pillow>=13.0.0
 waitress==3.0.2
 defusedxml==0.7.1
 typing_extensions==4.16.0

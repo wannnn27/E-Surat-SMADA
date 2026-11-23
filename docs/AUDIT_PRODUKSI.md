@@ -52,7 +52,7 @@ Ringkasnya:
 | Riwayat | Search, filter, pagination, status, aktor, CSV | Selesai |
 | Health | Tidak lagi membuka hitungan data master | Selesai; endpoint tetap perlu dibatasi jaringan |
 | QA sintetis | QA 13 DOCX memakai fixture, bukan master sekolah | Selesai |
-| CI | Python 3.10/3.14, tests, type-check, QA, compile, JS syntax, data tracking guard | Workflow diperbaiki; run commit rilis harus hijau |
+| CI | Python 3.11/3.14, tests, type-check, QA, compile, JS syntax, data tracking guard | Workflow diperbaiki; run commit rilis harus hijau |
 | Backup/import | Mengikuti lokasi data eksternal | Selesai di kode; drill restore belum dilakukan |
 
 ## Inventaris dan kesesuaian fitur TU
@@ -201,7 +201,7 @@ Pada kandidat 9 September 2026 sebelum push final:
   CSRF, auth, rate limit, role, aktor, pembatalan, filter/pagination/CSV, health,
   penolakan Vercel tanpa PostgreSQL, private schema/RLS, serta konfigurasi pooler;
 - error log pada test render failure adalah kegagalan yang sengaja disimulasikan;
-- pemeriksaan CI didefinisikan untuk Python 3.10 dan 3.14 dengan data sintetis
+- pemeriksaan CI didefinisikan untuk Python 3.11 dan 3.14 dengan data sintetis
   dan type-check kode runtime tanpa diagnostic.
 
 Pemeriksaan final lokal juga lulus untuk `pip check`, compile seluruh sumber,

@@ -15,7 +15,7 @@ pimpinan sekolah. Jangan menandai kotak tanpa bukti.
 - [x] Pemulihan CSRF satu kali di browser.
 - [x] Riwayat search/filter/pagination/CSV dan pembatalan bernomor.
 - [x] QA menggunakan fixture sintetis.
-- [x] Workflow CI Python 3.10/3.14 tersedia.
+- [x] Workflow CI Python 3.11/3.14 tersedia.
 - [ ] Review diff oleh maintainer kedua.
 - [ ] Tentukan owner dan lisensi source code.
 - [ ] Buat versi/tag kandidat setelah seluruh review lulus.
@@ -92,7 +92,7 @@ python -m pyrefly check --config pyrefly.toml --min-severity warn
 ```
 
 - [ ] Semua perintah lulus pada artefak yang benar-benar akan dideploy.
-- [ ] Run CI pada remote bersih lulus untuk Python 3.10 dan 3.14.
+- [ ] Run CI pada remote bersih lulus untuk Python 3.11 dan 3.14.
 - [ ] Startup tanpa master/database persisten gagal dengan pesan yang benar.
 - [ ] Startup Vercel tanpa PostgreSQL gagal; startup dengan Supabase dan secret
   lengkap lulus.
