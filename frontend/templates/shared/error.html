@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Permintaan belum berhasil - SIPENA</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='smada.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+</head>
+<body class="login-page">
+  <main class="tu-error-page">
+    <p class="admin-eyebrow">SIPENA · {{ status }}</p>
+    <h1>Permintaan belum berhasil</h1>
+    <p role="alert">{{ message }}</p>
+    <p>Periksa kembali tindakan Anda. Jika masalah berulang, sampaikan halaman dan waktu kejadian kepada administrator TU.</p>
+    <div class="tu-error-actions">
+      <a class="admin-btn admin-btn-primary" href="{{ url_for('public.index') }}">Kembali ke aplikasi</a>
+      {% if session.get('authenticated') %}
+        <a class="admin-btn admin-btn-secondary" href="{{ url_for('admin.history') }}">Periksa riwayat surat</a>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

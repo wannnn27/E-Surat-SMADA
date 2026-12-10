@@ -11,14 +11,13 @@ venv/
 Thumbs.db
 
 # Seluruh data operasional lokal. Hanya petunjuk provisioning yang boleh dilacak.
-/data/**
-!/data/README.md
+/backend/data/**
 
 
 # Artefak lokal/QA
-/qa/
+/backend/qa/
 /generated/
-/backups/
+/backend/backups/
 .coverage
 .pytest_cache/
 
@@ -28,10 +27,10 @@ Thumbs.db
 
 # DOCX referensi mentah dari pengguna dapat memuat PII. Hanya template yang
 # telah dinormalisasi di active/, legacy/, dan master/ yang boleh dilacak.
-/templates_surat/*.docx
+/backend/templates_surat/*.docx
 
 .vercel/
-/supabase/.temp/
+/backend/supabase/.temp/
 .env*
 !.env.example
 .worktrees/

@@ -1,12 +1,16 @@
 project-includes = [
     "app.py",
-    "esurat/**/*.py",
+    "esurat.py",
+    "backend/**/*.py",
 ]
 project-excludes = [
     ".venv/**",
     "**/__pycache__/**",
-    "qa/**",
-    "backups/**",
+    "backend/qa/**",
+    "backend/backups/**",
+    "backend/scripts/**",
+    "backend/tests/**",
+    "backend/tooling/**",
     "docs/research_brief_qa/**",
     "docs/worksheet-skripsi/qa*/**",
 ]

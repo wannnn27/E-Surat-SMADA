@@ -32,7 +32,7 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
 
       - name: Reject tracked operational data
-        run: python scripts/check_no_sensitive_tracking.py
+        run: python backend/scripts/check_no_sensitive_tracking.py
 
       - name: Check installed dependencies
         run: python -m pip check
@@ -49,16 +49,17 @@ jobs:
             --site-package-path "$SITE_PACKAGES"
 
       - name: Run automated tests
-        run: python -m unittest discover -s tests -v
+        run: python -m unittest discover -s backend/tests -t . -v
 
       - name: Generate DOCX QA artifacts from synthetic data
-        run: python scripts/generate_qa_letters.py
+        run: python backend/scripts/generate_qa_letters.py
 
       - name: Compile Python sources
-        run: python -m compileall -q app.py esurat scripts tests
+        run: python -m compileall -q app.py backend esurat.py
 
       - name: Check browser JavaScript syntax
         run: |
-          node --check static/app.js
-          node --check static/login.js
-          node --check static/session.js
+          node --check frontend/static/app.js
+          node --check frontend/static/admin.js
+          node --check frontend/static/login.js
+          node --check frontend/static/session.js

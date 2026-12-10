@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="id" data-role="{{ role }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Admin{% endblock %} - SIPENA</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='smada.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/regular.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+</head>
+<body class="admin-page">
+  <div class="admin-app-shell">
+    <aside class="admin-sidebar">
+      <div class="admin-brand-row">
+        <a class="admin-brand" href="{{ url_for('admin.dashboard') }}">
+          <img src="{{ url_for('static', filename='smada.png') }}" alt="Logo SMADA">
+          <span>
+            <strong>SIPENA</strong>
+            <small>{{ 'Panel Administrator' if role == 'admin' else 'Ruang Kerja TU' }}</small>
+          </span>
+        </a>
+        <div class="admin-mobile-account">
+          <span class="admin-mobile-user" title="{{ username }} ({{ role | upper }})">{{ username }}</span>
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="login">
+            <button class="admin-mobile-logout" type="submit" aria-label="Keluar dari akun">
+              <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+              <span>Keluar</span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <nav class="admin-nav" aria-label="Navigasi ruang kerja">
+        <p class="admin-nav-label">Workspace</p>
+        <a class="admin-nav-item{% if active_page == 'dashboard' %} active{% endif %}" href="{{ url_for('admin.dashboard') }}"{% if active_page == 'dashboard' %} aria-current="page"{% endif %}>
+          <i class="fa-solid fa-chart-pie"></i><span>Dashboard</span>
+        </a>
+        <a class="admin-nav-item{% if active_page == 'history' %} active{% endif %}" href="{{ url_for('admin.history') }}"{% if active_page == 'history' %} aria-current="page"{% endif %}>
+          <i class="fa-solid fa-clock-rotate-left"></i><span>Riwayat Surat</span>
+        </a>
+        {% if role == 'admin' %}
+        <a class="admin-nav-item{% if active_page == 'archive' %} active{% endif %}" href="{{ url_for('admin.archive') }}"{% if active_page == 'archive' %} aria-current="page"{% endif %}>
+          <i class="fa-solid fa-box-archive"></i><span>Arsip Surat</span>
+        </a>
+        <a class="admin-nav-item{% if active_page == 'templates' %} active{% endif %}" href="{{ url_for('admin.templates') }}"{% if active_page == 'templates' %} aria-current="page"{% endif %}>
+          <i class="fa-solid fa-file-word"></i><span>Template Surat</span>
+          <span class="admin-nav-count">{{ total_template_count }}</span>
+        </a>
+        {% endif %}
+        <a class="admin-nav-item{% if active_page == 'master' %} active{% endif %}" href="{{ url_for('admin.master_data') }}"{% if active_page == 'master' %} aria-current="page"{% endif %}>
+          <i class="fa-solid fa-database"></i><span>Data Master</span>
+        </a>
+        <a class="admin-nav-item{% if active_page == 'guide' %} active{% endif %}" href="{{ url_for('admin.guide') }}"{% if active_page == 'guide' %} aria-current="page"{% endif %}>
+          <i class="fa-solid fa-circle-question"></i><span>Panduan TU</span>
+        </a>
+
+        <p class="admin-nav-label">Pindah workspace</p>
+        {% if public_portal_url %}
+        <a class="admin-nav-item" href="{{ public_portal_url }}">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i><span>Buka aplikasi surat</span>
+        </a>
+        {% endif %}
+        <a class="admin-nav-item" href="{{ url_for('admin.master_data', kind='kode_arsip') }}">
+          <i class="fa-solid fa-bookmark"></i><span>Kode Arsip</span>
+        </a>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <div class="admin-user-card">
+          <span class="admin-user-avatar"><i class="fa-solid fa-user-shield"></i></span>
+          <span>
+            <strong>{{ username }}</strong>
+            <small>{{ role | upper }}</small>
+          </span>
+        </div>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="login">
+          <button class="admin-logout" type="submit">
+            <i class="fa-solid fa-right-from-bracket"></i> Keluar dari akun
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <header class="admin-topbar">
+        <div>
+          <p class="admin-eyebrow">{% block eyebrow %}Administrator{% endblock %}</p>
+          <h1>{% block heading %}Dashboard Admin{% endblock %}</h1>
+          <p>{% block description %}Kelola operasional SIPENA dari satu tempat.{% endblock %}</p>
+        </div>
+        <div class="admin-topbar-actions">
+          {% block actions %}
+            {% if public_portal_url %}
+            <a class="admin-btn admin-btn-primary" href="{{ public_portal_url }}">
+              <i class="fa-solid fa-plus"></i> Buat surat
+            </a>
+            {% endif %}
+          {% endblock %}
+        </div>
+      </header>
+
+      {% if success %}<p class="admin-alert success" role="status"><i class="fa-solid fa-circle-check"></i> {{ success }}</p>{% endif %}
+      {% if error %}<p class="admin-alert error" role="alert"><i class="fa-solid fa-circle-exclamation"></i> {{ error }}</p>{% endif %}
+
+      <div class="admin-content">
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+  <script src="{{ url_for('static', filename='session.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='admin.js') }}" defer></script>
+</body>
+</html>

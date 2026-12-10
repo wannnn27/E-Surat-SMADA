@@ -1,6 +1,6 @@
-# E-Surat SMADA
+# SIPENA
 
-E-Surat SMADA adalah aplikasi internal Tata Usaha untuk membuat surat Word (DOCX) dan PDF dari
+SIPENA adalah aplikasi internal Tata Usaha untuk membuat surat Word (DOCX) dan PDF dari
 data master resmi. Aplikasi memvalidasi identitas, mengalokasikan nomor secara
 transaksional, mencatat aktor, dan menyediakan riwayat yang dapat dicari,
 dibatalkan tanpa memakai ulang nomor, serta diekspor ke CSV.
@@ -9,23 +9,26 @@ dibatalkan tanpa memakai ulang nomor, serta diekspor ke CSV.
 
 ```text
 app.py                 Entry point WSGI dan server lokal
-esurat/application.py  Factory Flask dan HTTP routes
-esurat/*_repository.py Query database untuk satu domain
-esurat/*_service.py    Aturan bisnis dan orkestrasi fitur
-esurat/database.py     Koneksi, schema, migrasi, dan operasi inti persisten
-templates/             Halaman Jinja
-static/                JavaScript, CSS, dan aset browser
-templates_surat/       DOCX aktif, referensi legacy, dan master kop
-tests/                 Test alur dan fixture sintetis
-scripts/               Operasi import, backup, migrasi, dan QA
-supabase/migrations/   Migrasi PostgreSQL yang dijalankan berurutan
-docs/                  Panduan operasional, audit, dan keputusan produk
+backend/               Seluruh backend, tooling, data, dan template surat
+  api/                 Blueprint publik, admin, autentikasi, dan sistem
+  repositories/        Query database untuk satu domain
+  services/            Aturan bisnis dan orkestrasi fitur
+  scripts/             Operasi import, backup, migrasi, dan QA
+  tests/               Test alur dan fixture sintetis
+  data/                Data operasional lokal (diabaikan Git)
+  templates_surat/     DOCX aktif, referensi legacy, dan master kop
+  supabase/            Migrasi PostgreSQL
+frontend/              UI publik/admin, template, dan aset browser
+  templates/           Halaman Jinja publik/admin/shared
+  static/              JavaScript, CSS, dan aset browser
+docs/                  Dokumentasi, audit, dan spesifikasi proyek
+esurat.py              Facade kompatibilitas untuk import lama
 ```
 
 Pola penempatan pekerjaan: route hanya mengurus HTTP dan otorisasi; query
 berparameter ditempatkan pada repository; aturan bisnis lintas langkah berada
-pada service; `database.py` mengelola koneksi serta skema. Letakkan fixture
-sintetis di `tests/fixtures/`; master produksi, secret, database, backup, dan
+pada service; `backend/database.py` mengelola koneksi serta skema. Letakkan fixture
+sintetis di `backend/tests/fixtures/`; master produksi, secret, database, backup, dan
 hasil render sementara tetap di luar Git.
 
 > **Status rilis:** kode saat ini adalah kandidat **pilot internal terbatas**,
@@ -55,7 +58,7 @@ halaman `/admin/templates`:
 | Guru/staf | Surat pengantar cuti | Kepala Sekolah |
 | Siswa | Surat keterangan kehilangan, rekomendasi | Kepala Sekolah |
 
-Delapan belas DOCX di `templates_surat/legacy/` belum aktif dan tidak boleh
+Delapan belas DOCX di `backend/templates_surat/legacy/` belum aktif dan tidak boleh
 dianggap siap generate. Ringkasan layar juga bukan pratinjau visual dokumen;
 hasil Word atau PDF tetap wajib diperiksa sebelum diterbitkan.
 
@@ -90,7 +93,8 @@ Cloud: browser --> HTTPS Vercel --> Flask Function --> Supabase PostgreSQL
 
 SQLite tetap ditujukan untuk satu proses dan tidak boleh ditempatkan pada network
 share. Vercel hanya didukung bila `DATABASE_URL` menunjuk PostgreSQL persisten dan
-akun staf serta secret stabil aktif. Pengguna wajib login secara default.
+akun staf serta secret stabil aktif. Dashboard dan API admin selalu memerlukan
+login; wizard surat publik tetap terbuka kecuali `ESURAT_REQUIRE_LOGIN=1`.
 Tanpa PostgreSQL aplikasi menolak startup;
 fallback database demo/sementara sudah dihapus.
 
@@ -125,8 +129,8 @@ Atur environment pada konfigurasi service/secret manager:
 
 ```powershell
 $env:ESURAT_DATA_ROOT='D:\E-Surat-Private'
-python scripts/import_excel_data.py          # validasi/check-only
-python scripts/import_excel_data.py --write  # publikasi JSON setelah disetujui
+python backend/scripts/import_excel_data.py          # validasi/check-only
+python backend/scripts/import_excel_data.py --write  # publikasi JSON setelah disetujui
 ```
 
 Nama file workbook default dijelaskan oleh output skrip import. Gunakan
@@ -147,11 +151,11 @@ Sebelum migrasi, buat dan verifikasi backup lokal. Script migrasi hanya menerima
 target kosong dan menulis master, riwayat, serta seed counter dalam satu transaksi:
 
 ```powershell
-python scripts/backup_data.py --include-excel
-python scripts/verify_backup.py <folder-backup>
-python scripts/migrate_sqlite_to_postgres.py --dry-run
+python backend/scripts/backup_data.py --include-excel
+python backend/scripts/verify_backup.py <folder-backup>
+python backend/scripts/migrate_sqlite_to_postgres.py --dry-run
 $env:DATABASE_URL='<transaction-pooler-secret>'
-python scripts/migrate_sqlite_to_postgres.py
+python backend/scripts/migrate_sqlite_to_postgres.py
 Remove-Item Env:DATABASE_URL
 ```
 
@@ -190,10 +194,10 @@ mengaktifkan role `esurat_runtime` berhak minimum, menguji read/write dengan
 rollback, dan menyimpan seluruh environment hanya untuk Production:
 
 ```powershell
-python scripts/provision_vercel.py --project-ref <project-ref> --region <region>
+python backend/scripts/provision_vercel.py --project-ref <project-ref> --region <region>
 ```
 
-Jalankan seluruh migrasi di `supabase/migrations/` secara berurutan, termasuk
+Jalankan seluruh migrasi di `backend/supabase/migrations/` secara berurutan, termasuk
 migrasi role runtime, tabel `custom_templates`, dan arsip surat, sebelum provisioning.
 Migrasi arsip memberi role `esurat_runtime` akses baca/tulis minimum yang dibutuhkan
 aplikasi dan tetap membatasi akses melalui RLS.
@@ -209,7 +213,7 @@ Buat hash untuk setiap administrator pada mesin admin. Script memakai input pass
 tersembunyi dan konfirmasi sehingga plaintext tidak masuk command history:
 
 ```powershell
-python scripts/generate_password_hash.py
+python backend/scripts/generate_password_hash.py
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
@@ -275,18 +279,19 @@ Pemeriksaan kandidat rilis:
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python scripts/check_no_sensitive_tracking.py
+python backend/scripts/check_no_sensitive_tracking.py
 python -m pip check
-python -m unittest discover -s tests -v
-python scripts/generate_qa_letters.py
-python -m compileall app.py esurat scripts tests
-node --check static/app.js
-node --check static/login.js
-node --check static/session.js
+python -m unittest discover -s backend/tests -t . -v
+python backend/scripts/generate_qa_letters.py
+python -m compileall app.py backend esurat.py
+node --check frontend/static/app.js
+node --check frontend/static/admin.js
+node --check frontend/static/login.js
+node --check frontend/static/session.js
 python -m pyrefly check --config pyrefly.toml --min-severity warn
 ```
 
-QA DOCX selalu memakai data sintetis dari `tests/fixtures/`, bukan master
+QA DOCX selalu memakai data sintetis dari `backend/tests/fixtures/`, bukan master
 produksi. Workflow CI menjalankan pemeriksaan yang sama pada Python 3.11 dan
 3.14. Pemeriksaan Word, Print Preview, printer nyata, HTTPS, backup/restore, dan
 rekonsiliasi nomor tetap gate manual sekolah.
@@ -294,10 +299,10 @@ rekonsiliasi nomor tetap gate manual sekolah.
 ## Backup dan pemeliharaan
 
 ```powershell
-python scripts/backup_data.py
-python scripts/backup_data.py --include-excel
-python scripts/backup_data.py --output-dir D:\Backup-E-Surat
-python scripts/verify_backup.py D:\Backup-E-Surat\surat-smada-YYYYMMDD-HHMMSS
+python backend/scripts/backup_data.py
+python backend/scripts/backup_data.py --include-excel
+python backend/scripts/backup_data.py --output-dir D:\Backup-E-Surat
+python backend/scripts/verify_backup.py D:\Backup-E-Surat\surat-smada-YYYYMMDD-HHMMSS
 ```
 
 Skrip mengikuti `ESURAT_DATA_ROOT` beserta override granular. Verifikator
@@ -309,13 +314,27 @@ restore. Jangan edit SQLite atau JSON hasil import secara manual.
 Untuk rebuild seluruh 13 template aktif:
 
 ```powershell
-python scripts/build_docx_templates.py
+python backend/scripts/build_docx_templates.py
 ```
 
 Jalankan dalam maintenance window, kemudian ulangi test, QA DOCX, pemeriksaan
 Word, dan persetujuan dua orang.
 
 ## Dokumentasi
+
+- [Arsitektur repository](docs/ARCHITECTURE.md) — struktur frontend/backend,
+  batas modul, dan kompatibilitas entry point.
+- [Struktur data operasional](docs/DATA_PROVISIONING.md) — lokasi data privat,
+  konfigurasi, dan perlindungan dari tracking Git.
+- [Struktur template surat](docs/TEMPLATE_SURAT.md) — template aktif, legacy,
+  dan proses rebuild.
+- [Desain refactoring](docs/superpowers/specs/2026-12-10-refactoring-architecture-design.md)
+  — keputusan arsitektur dan pemisahan publik/admin.
+- [Rencana implementasi refactoring](docs/superpowers/plans/2026-12-10-refactoring-implementation-plan.md)
+  — urutan pekerjaan dan kriteria verifikasi.
+
+Dokumen audit dan status di bawah adalah catatan historis pada tanggalnya. Untuk
+kondisi kode saat ini, gunakan README ini dan `docs/ARCHITECTURE.md`.
 
 - [Alur pengguna dan admin 8 Oktober 2026](docs/AKSES_PENGGUNA_2026-10-08.md) —
   pengguna tanpa login, akses admin, dan konfigurasi server yang sudah terpasang.

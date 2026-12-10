@@ -10,13 +10,15 @@
 .env
 .env.*
 
-backups/
-data/
+backend/backups/
+backend/data/
 docs/
-qa/
-tests/
+backend/qa/
+backend/tests/
+backend/scripts/
 
-supabase/
-templates_surat/legacy/
-templates_surat/master/
-templates_surat/*.docx
+backend/supabase/
+backend/tooling/
+backend/templates_surat/legacy/
+backend/templates_surat/master/
+backend/templates_surat/*.docx

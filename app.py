@@ -1,6 +1,6 @@
 """Entry point WSGI dan ``python app.py``."""
 
-from esurat import *  # noqa: F401,F403 - facade kompatibilitas publik
+from backend import *  # noqa: F401,F403 - WSGI public facade
 
 
 app = create_app()

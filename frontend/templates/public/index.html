@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="id" data-role="{{ role }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>SIPENA - Persuratan Resmi SMAN 2 Wonosari</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='smada.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/regular.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/public.css') }}">
+</head>
+<body>
+
+  <div class="app-container">
+    <aside class="app-sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <div class="sidebar-brand-group">
+            <img src="{{ url_for('static', filename='smada.png') }}" alt="Logo SMADA" class="sidebar-logo-img">
+            <div class="sidebar-brand-name">SIPENA</div>
+          </div>
+          <div class="mobile-header-controls">
+            {% if role in ['admin', 'operator'] %}
+              <span class="mobile-account-label" title="Akun aktif">{{ username }}</span>
+            {% endif %}
+            <button type="button" class="reset-link-btn mobile-reset-btn" id="mobileResetBtn" title="Reset Form">
+              <i class="fa-solid fa-arrow-rotate-left"></i> Reset
+            </button>
+            {% if role in ['admin', 'operator'] %}
+              <form class="logout-form" method="post" action="{{ url_for('auth.logout') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="reset-link-btn mobile-reset-btn" title="Keluar dari akun {{ username }}">
+                  <i class="fa-solid fa-right-from-bracket"></i> Keluar
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Navigasi utama">
+          <button type="button" class="nav-item active" data-nav-action="home" aria-current="page">
+            <i class="fa-solid fa-file-invoice"></i> Buat Surat
+          </button>
+          {% if role in ['admin', 'operator'] %}
+            <a class="nav-item" href="{{ url_for('admin.history') }}" target="_blank" rel="noopener">
+              <i class="fa-solid fa-clock-rotate-left"></i> Riwayat Surat<span class="sr-only"> (tab baru)</span>
+            </a>
+            <a class="nav-item" href="{{ url_for('admin.dashboard') }}">
+              <i class="fa-solid fa-screwdriver-wrench"></i> Ruang Kerja TU
+            </a>
+          {% endif %}
+        </nav>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button type="button" class="reset-link-btn" id="sidebarResetBtn">
+          <i class="fa-solid fa-arrow-rotate-left"></i> Reset Form
+        </button>
+        {% if role in ['admin', 'operator'] %}
+          <form class="logout-form" method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="reset-link-btn" title="Keluar dari akun {{ username }}">
+              <i class="fa-solid fa-right-from-bracket"></i> Keluar
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    </aside>
+
+    <main class="app-main">
+      <header class="workspace-topbar" aria-label="Bilah akses aplikasi">
+        <div class="workspace-topbar-copy">
+          <span class="workspace-topbar-icon" aria-hidden="true">
+            <i class="fa-solid fa-building-columns"></i>
+          </span>
+          <span>
+            <strong>Portal Persuratan</strong>
+            <small>SMAN 2 Wonosari</small>
+          </span>
+        </div>
+        <div class="workspace-topbar-actions">
+          {% if role in ['admin', 'operator'] %}
+            <span class="current-account-badge" title="Akun dan role aktif">
+              <i class="fa-solid fa-user-shield"></i> {{ username }} · {{ role | upper }}
+            </span>
+            <a class="btn-header-outline btn-admin-access" href="{{ url_for('admin.dashboard') }}">
+              <i class="fa-solid fa-screwdriver-wrench"></i> Ruang Kerja TU
+            </a>
+          {% endif %}
+          <button type="button" class="btn-header-outline" id="helpBtn">
+            <i class="fa-solid fa-circle-question"></i> Bantuan &amp; Panduan
+          </button>
+        </div>
+      </header>
+
+      <div class="dashboard-wrapper">
+
+        <div class="dashboard-top-header">
+          <div class="dashboard-title-group">
+            <div class="title-icon-box"><i class="fa-solid fa-file-signature"></i></div>
+            <div>
+              <h2>SIPENA</h2>
+              <p class="dashboard-subtitle">Sistem Informasi Persuratan Resmi SMAN 2 Wonosari (Izin, Cuti, Sakit, Penugasan, Dispensasi)</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="circle-stepper" aria-label="Tahapan pembuatan surat">
+          <button type="button" class="stepper-circle-item active" id="stepIndicator1" data-step="1" aria-current="step" aria-label="Langkah 1, Jenis Surat">
+            <span class="circle-num">1</span>
+            <span class="circle-title">Jenis Surat</span>
+          </button>
+          <div class="stepper-divider" aria-hidden="true"></div>
+          <button type="button" class="stepper-circle-item" id="stepIndicator2" data-step="2" aria-label="Langkah 2, Cari Personel" disabled>
+            <span class="circle-num">2</span>
+            <span class="circle-title">Cari Personel</span>
+          </button>
+          <div class="stepper-divider" aria-hidden="true"></div>
+          <button type="button" class="stepper-circle-item" id="stepIndicator3" data-step="3" aria-label="Langkah 3, Isi Detail" disabled>
+            <span class="circle-num">3</span>
+            <span class="circle-title">Isi Detail</span>
+          </button>
+          <div class="stepper-divider" aria-hidden="true"></div>
+          <button type="button" class="stepper-circle-item" id="stepIndicator4" data-step="4" aria-label="Langkah 4, Ringkasan Data dan Unduh" disabled>
+            <span class="circle-num">4</span>
+            <span class="circle-title">Ringkasan &amp; Unduh</span>
+          </button>
+        </div>
+
+        <form id="suratForm" action="/generate" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" id="jenisSurat" name="jenis_surat" required>
+          <input type="hidden" id="id_value" name="id_value" required>
+          <span id="personIdsInputs" hidden></span>
+          <input type="hidden" id="requestId" name="request_id">
+
+          <div class="dashboard-card" id="wizardMainCard">
+            <div class="card-header-bar">
+              <div class="card-header-left">
+                <i class="fa-solid fa-layer-group" id="wizardHeaderIcon"></i>
+                <h3 id="wizardHeaderTitle">Langkah 1: Kategori &amp; Jenis Surat</h3>
+              </div>
+              <span class="header-pill-badge" id="wizardHeaderBadge">Kategori: Guru / Staff</span>
+            </div>
+
+            <div id="wizardStatus" class="wizard-status" role="status" aria-live="polite" hidden></div>
+
+            <div id="stepPanel1" class="wizard-panel">
+              <button type="button" class="template-bank-mobile-box" id="openMobileTemplateModal">
+                <span class="mobile-bank-lead">
+                  <span class="mobile-bank-icon"><i class="fa-solid fa-folder-open"></i></span>
+                  <span>
+                    <strong class="mobile-bank-title" id="mobileSelectedSuratTitle">Bank Template Surat SMADA</strong>
+                    <small class="mobile-bank-sub" id="mobileSelectedSuratSub">Ketuk untuk memilih template resmi</small>
+                  </span>
+                </span>
+                <span class="btn-bottom-cancel mobile-bank-cta">
+                  Buka Bank <i class="fa-solid fa-chevron-right"></i>
+                </span>
+              </button>
+
+              <div class="template-toolbar">
+                <div class="category-tabs-container" role="tablist" aria-label="Kategori personel">
+                  <button type="button" class="category-tab active" id="tabGuru" data-kategori="guru" role="tab" aria-selected="true" aria-controls="gridGuru">
+                    <i class="fa-solid fa-chalkboard-user"></i> Guru &amp; Staff
+                    <span class="tab-count" id="tabCountGuru">{{ jenis_surat.values() | selectattr('kategori', 'equalto', 'guru') | list | length }}</span>
+                  </button>
+                  <button type="button" class="category-tab" id="tabMurid" data-kategori="murid" role="tab" aria-selected="false" aria-controls="gridMurid">
+                    <i class="fa-solid fa-user-graduate"></i> Siswa / Murid
+                    <span class="tab-count" id="tabCountMurid">{{ jenis_surat.values() | selectattr('kategori', 'equalto', 'murid') | list | length }}</span>
+                  </button>
+                  <button type="button" class="category-tab" id="tabUmum" data-kategori="umum" role="tab" aria-selected="false" aria-controls="gridUmum">
+                    <i class="fa-solid fa-building"></i> Umum / Eksternal
+                    <span class="tab-count" id="tabCountUmum">{{ jenis_surat.values() | selectattr('kategori', 'equalto', 'umum') | list | length }}</span>
+                  </button>
+                </div>
+                <div class="template-filter-box">
+                  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                  <label class="sr-only" for="templateFilterInput">Cari jenis surat</label>
+                  <input type="search" id="templateFilterInput" class="form-control" autocomplete="off" maxlength="80" placeholder="Cari jenis surat...">
+                </div>
+              </div>
+              <div id="templateFilterEmpty" class="inline-status is-info" role="status" hidden>Tidak ada jenis surat yang cocok pada kategori ini.</div>
+
+              <div class="surat-card-grid" id="gridGuru" role="tabpanel" aria-labelledby="tabGuru">
+                {% for key, info in jenis_surat.items() if info.kategori == 'guru' %}
+                <button type="button" class="surat-select-card" data-key="{{ key }}" data-kategori="guru" aria-pressed="false">
+                  <span class="card-top">
+                    <span class="card-icon-box"><i class="fa-solid {{ info.icon or 'fa-file-lines' }}"></i></span>
+                    {% if info.is_custom %}<span class="header-pill-badge">Template Admin</span>{% endif %}
+                    <i class="fa-solid fa-circle-check card-check-icon"></i>
+                  </span>
+                  <span class="card-copy">
+                    <span class="card-title-text">{{ info.label }}</span>
+                    <span class="card-desc-text">{{ info.deskripsi or 'Template resmi SMADA.' }}</span>
+                  </span>
+                  <span class="card-bottom-link">
+                    Pilih Template <i class="fa-solid fa-arrow-right"></i>
+                  </span>
+                </button>
+                {% endfor %}
+              </div>
+
+              <div class="surat-card-grid" id="gridMurid" role="tabpanel" aria-labelledby="tabMurid" hidden>
+                {% for key, info in jenis_surat.items() if info.kategori == 'murid' %}
+                <button type="button" class="surat-select-card" data-key="{{ key }}" data-kategori="murid" aria-pressed="false">
+                  <span class="card-top">
+                    <span class="card-icon-box"><i class="fa-solid {{ info.icon or 'fa-file-lines' }}"></i></span>
+                    {% if info.is_custom %}<span class="header-pill-badge purple">Template Admin</span>{% endif %}
+                    <i class="fa-solid fa-circle-check card-check-icon"></i>
+                  </span>
+                  <span class="card-copy">
+                    <span class="card-title-text">{{ info.label }}</span>
+                    <span class="card-desc-text">{{ info.deskripsi or 'Template izin/dispensasi murid.' }}</span>
+                  </span>
+                  <span class="card-bottom-link">
+                    Pilih Template <i class="fa-solid fa-arrow-right"></i>
+                  </span>
+                </button>
+                {% endfor %}
+              </div>
+
+              <div class="surat-card-grid" id="gridUmum" role="tabpanel" aria-labelledby="tabUmum" hidden>
+                {% for key, info in jenis_surat.items() if info.kategori == 'umum' %}
+                <button type="button" class="surat-select-card" data-key="{{ key }}" data-kategori="umum" aria-pressed="false">
+                  <span class="card-top">
+                    <span class="card-icon-box"><i class="fa-solid {{ info.icon or 'fa-file-lines' }}"></i></span>
+                    {% if info.is_custom %}<span class="header-pill-badge">Template Admin</span>{% endif %}
+                    <i class="fa-solid fa-circle-check card-check-icon"></i>
+                  </span>
+                  <span class="card-copy">
+                    <span class="card-title-text">{{ info.label }}</span>
+                    <span class="card-desc-text">{{ info.deskripsi or 'Template surat umum atau eksternal.' }}</span>
+                  </span>
+                  <span class="card-bottom-link">
+                    Pilih Template <i class="fa-solid fa-arrow-right"></i>
+                  </span>
+                </button>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div id="stepPanel2" class="wizard-panel" hidden>
+              <div class="step-context-bar">
+                <span class="step-context-meta"><i class="fa-solid fa-file-signature"></i> Surat Terpilih: <strong id="step2SelectedSurat">-</strong></span>
+                <button type="button" class="reset-link-btn inline-edit-btn" id="changeTemplateBtn"><i class="fa-solid fa-pen"></i> Ganti Surat</button>
+              </div>
+
+              <div class="search-input-wrapper">
+                <i class="fa-solid fa-search"></i>
+                <label class="sr-only" for="searchBox">Cari nama atau nomor identitas personel</label>
+                <input type="text" id="searchBox" class="form-control" autocomplete="off"
+                       maxlength="100"
+                       placeholder="Ketik minimal 2 huruf nama, NIP, atau NIS..."
+                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchResults" aria-describedby="searchStatus">
+              </div>
+              <div id="searchStatus" class="inline-status" role="status" aria-live="polite">Ketik minimal 2 karakter, lalu pilih data dari hasil resmi.</div>
+              <div id="searchResults" class="search-results" role="listbox" aria-label="Hasil pencarian personel" hidden></div>
+              <div id="selectedPerson" class="selected-person-box" hidden></div>
+            </div>
+
+            <div id="stepPanel3" class="wizard-panel" hidden>
+              <div class="step-context-bar">
+                <div class="step-context-meta">
+                  <span><i class="fa-solid fa-file-signature"></i> Surat: <strong id="step3SelectedSurat">-</strong></span>
+                  <span><i class="fa-solid fa-user-check"></i> Personel: <strong id="step3SelectedPerson">-</strong></span>
+                </div>
+                <button type="button" class="reset-link-btn inline-edit-btn" id="changePersonBtn"><i class="fa-solid fa-user-pen"></i> Ganti Personel</button>
+              </div>
+
+              <div id="fieldsStatus" class="inline-status" role="status" aria-live="polite" hidden></div>
+              <div id="dynamicFields" class="fields-grid"></div>
+            </div>
+
+            <div id="stepPanel4" class="wizard-panel" hidden>
+              <div class="step4-ready">
+                <div class="step4-ready-icon" aria-hidden="true"><i class="fa-solid fa-clipboard-check"></i></div>
+                <div>
+                  <h4>Ringkasan data siap diperiksa</h4>
+                  <p>Ringkasan ini memeriksa data yang akan dimasukkan ke template. Dokumen final dapat diunduh sebagai Word atau PDF.</p>
+                </div>
+                <button type="button" class="btn-bottom-navy" id="reopenSummaryBtn">Buka Ringkasan</button>
+              </div>
+            </div>
+
+          </div>
+
+          <div class="dashboard-bottom-bar">
+            <div class="bottom-left-actions">
+              <button type="button" class="reset-link-btn" id="bottomResetBtn">
+                <i class="fa-solid fa-arrow-rotate-left"></i> Reset Form
+              </button>
+            </div>
+            <div class="bottom-right-actions">
+              <button type="button" class="btn-bottom-cancel" id="btnCancel">
+                Batal
+              </button>
+              <button type="button" id="previewBtn" class="btn-bottom-navy">
+                Lanjut ke Cari Personel <i class="fa-solid fa-arrow-right"></i>
+              </button>
+            </div>
+          </div>
+        </form>
+
+      </div>
+    </main>
+  </div>
+
+  <div id="modalTemplates" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTemplatesTitle" hidden>
+    <div class="modal-content modal-content-wide" tabindex="-1">
+      <div class="modal-header">
+        <h3 id="modalTemplatesTitle"><i class="fa-solid fa-file-word"></i> Galeri Template Dokumen (.docx Resmi SMADA)</h3>
+        <button type="button" class="modal-close-btn" id="closeTemplatesModalBtn" aria-label="Tutup galeri template">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="templatesModalGrid" class="directory-grid">
+          {% for key, info in jenis_surat.items() %}
+          <button type="button" class="surat-select-card template-modal-card" data-key="{{ key }}" aria-pressed="false">
+            <span class="card-top">
+              <span class="card-icon-box"><i class="fa-solid {{ info.icon or 'fa-file-lines' }}"></i></span>
+              <span class="header-pill-badge">{{ 'Template Admin' if info.is_custom else info.kategori | upper }}</span>
+            </span>
+            <span class="card-copy">
+              <span class="card-title-text">{{ info.label }}</span>
+              <span class="card-desc-text">{{ info.deskripsi or 'Template resmi SMADA.' }}</span>
+            </span>
+            <span class="card-action-label card-action-pill">Pilih Template</span>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if role in ['admin', 'operator'] %}
+  <div id="modalKodeArsip" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalKodeArsipTitle" hidden>
+    <div class="modal-content modal-content-wide" tabindex="-1">
+      <div class="modal-header">
+        <h3 id="modalKodeArsipTitle"><i class="fa-solid fa-bookmark"></i> Kode Klasifikasi Arsip Surat SMAN 2 Wonosari</h3>
+        <button type="button" class="modal-close-btn" id="closeKodeArsipModalBtn" aria-label="Tutup direktori kode arsip">&times;</button>
+      </div>
+      {% endif %}
+      <div class="modal-body">
+        <div class="modal-search-row">
+          <label class="sr-only" for="searchKodeArsipInput">Cari kode klasifikasi arsip</label>
+          <input type="text" id="searchKodeArsipInput" class="form-control" autocomplete="off" maxlength="120" placeholder="Cari kode (misal 800.1.11) atau keterangan klasifikasi arsip..." aria-describedby="kodeArsipStatus">
+        </div>
+        <div id="kodeArsipStatus" class="inline-status" role="status" aria-live="polite"></div>
+        <div id="kodeArsipList" class="directory-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="previewModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="summaryModalTitle" aria-describedby="summaryModalDescription" hidden>
+    <div class="modal-content" tabindex="-1">
+      <div class="modal-header">
+        <h3 id="summaryModalTitle"><i class="fa-solid fa-clipboard-check"></i> Ringkasan Data Surat</h3>
+        <button type="button" class="modal-close-btn" id="modalCloseBtn" aria-label="Tutup ringkasan dan kembali mengedit">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="summaryModalDescription" class="summary-note">
+          Ringkasan ini menampilkan data yang akan dimasukkan ke template, bukan tampilan halaman dokumen final. Periksa nama, nomor identitas, tanggal, dan keperluan sebelum mengunduh.
+        </p>
+        <p class="summary-note">Periksa tata letak PDF sebelum dicetak. Untuk template dengan format kompleks, gunakan Word dan ekspor ke PDF setelah diperiksa.</p>
+        <div class="modal-paper summary-card">
+          <dl id="summaryList" class="summary-list"></dl>
+        </div>
+        <div id="downloadStatus" class="wizard-status" role="status" aria-live="polite" hidden></div>
+        <div id="generatedNumberBanner" class="generated-number-banner" hidden>
+          <div>
+            <small>Nomor surat dialokasikan</small>
+            <strong id="generatedNumberText" class="tabular-nums">-</strong>
+          </div>
+          <button type="button" class="btn-copy-number" id="copyLetterNumberBtn">
+            <i class="fa-regular fa-copy"></i> Salin Nomor
+          </button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-bottom-cancel" id="modalEditBtn">
+          <i class="fa-solid fa-pen"></i> Kembali Edit
+        </button>
+        <button type="button" class="btn-download-word" id="modalDownloadBtn">
+          <i class="fa-solid fa-file-word"></i> Unduh Word (.docx)
+        </button>
+        <button type="button" class="btn-bottom-navy" id="modalDownloadPdfBtn">
+          <i class="fa-solid fa-file-pdf"></i> Unduh PDF (.pdf)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalHelp" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modalHelpTitle" hidden>
+    <div class="modal-content modal-content-compact" tabindex="-1">
+      <div class="modal-header">
+        <h3 id="modalHelpTitle"><i class="fa-solid fa-circle-question"></i> Panduan Singkat</h3>
+        <button type="button" class="modal-close-btn" id="closeHelpModalBtn" aria-label="Tutup panduan">&times;</button>
+      </div>
+      <div class="modal-body help-content">
+        <ol>
+          <li>Pilih kategori dan template surat yang sesuai.</li>
+          <li>Jika template memerlukan personel, cari lalu pilih hasil resmi dari database. Surat Perintah/Tugas dapat memuat guru/staf tanpa batas jumlah; dispensasi tetap maksimal tiga siswa.</li>
+          <li>Isi detail wajib dan periksa rentang tanggal.</li>
+          <li>Periksa Ringkasan Data, lalu unduh dokumen dalam format Word atau PDF.</li>
+        </ol>
+        <p>{{ 'Nomor surat manual tersedia untuk admin; jika dikosongkan, sistem mengalokasikan nomor resmi secara otomatis.' if role == 'admin' else 'Sistem mengalokasikan nomor surat resmi secara otomatis saat dokumen dibuat.' }}</p>
+      </div>
+    </div>
+  </div>
+
+  <script id="jenisSuratDataJson" type="application/json">
+    {{ jenis_surat | tojson | safe }}
+  </script>
+
+  <script src="{{ url_for('static', filename='session.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
