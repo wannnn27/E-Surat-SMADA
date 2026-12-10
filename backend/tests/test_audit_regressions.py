@@ -276,6 +276,19 @@ class AuditRegressionTests(unittest.TestCase):
 
 
 class RepositoryMetadataTests(unittest.TestCase):
+    def test_vercel_function_bundles_flask_runtime_assets(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        config = json.loads((repository_root / "vercel.json").read_text(encoding="utf-8"))
+
+        self.assertNotIn("builds", config)
+        include_files = config["functions"]["app.py"]["includeFiles"]
+        for pattern in (
+            "frontend/templates/**",
+            "frontend/static/**",
+            "backend/templates_surat/active/**",
+        ):
+            self.assertIn(pattern, include_files)
+
     def test_tracked_submodules_are_defined_in_gitmodules(self):
         repository_root = Path(__file__).resolve().parents[2]
         index = subprocess.run(
