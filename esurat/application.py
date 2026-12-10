@@ -20,6 +20,7 @@ from typing import Any, Mapping, cast
 
 from flask import Flask, jsonify, redirect, render_template, request, send_file, session, url_for
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
 from .config import (
@@ -51,11 +52,14 @@ from .database import (
     _reserve_letter,
     _sql,
     _table,
+    activate_custom_template,
     custom_templates_fingerprint,
     delete_custom_template,
     init_db,
+    load_custom_template_blob,
     load_custom_templates,
     load_custom_templates_fingerprint,
+    load_inactive_custom_templates,
     save_custom_template,
     verify_postgres_runtime,
 )
@@ -84,7 +88,9 @@ from .security import (
     _is_loopback_address,
     _is_loopback_bind,
     _load_auth_users,
+    _parse_host_list,
     _password_matches,
+    _request_hostname,
     USERNAME_RE,
 )
 from .template_management import validate_custom_template
@@ -135,6 +141,10 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         SESSION_REFRESH_EACH_REQUEST=True,
         LOGIN_MAX_ATTEMPTS=_environment_integer("ESURAT_LOGIN_MAX_ATTEMPTS", 5),
         LOGIN_WINDOW_SECONDS=_environment_integer("ESURAT_LOGIN_WINDOW_SECONDS", 900),
+        ADMIN_HOSTS=os.getenv("ESURAT_ADMIN_HOSTS", ""),
+        PUBLIC_HOSTS=os.getenv("ESURAT_PUBLIC_HOSTS", ""),
+        PUBLIC_URL=os.getenv("ESURAT_PUBLIC_URL", ""),
+        TRUST_PROXY=_env_bool("ESURAT_TRUST_PROXY", bool(os.getenv("VERCEL"))),
         AUTO_MIGRATE_DATABASE=_env_bool("ESURAT_AUTO_MIGRATE_DATABASE", False),
         INIT_DB_ON_CREATE=False,
     )
@@ -147,6 +157,13 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         raise DataValidationError(
             "DATABASE_URL PostgreSQL wajib diatur pada Vercel; database demo sementara tidak didukung"
         )
+
+    admin_hosts = _parse_host_list(app.config.get("ADMIN_HOSTS"))
+    public_hosts = _parse_host_list(app.config.get("PUBLIC_HOSTS"))
+    public_url = str(app.config.get("PUBLIC_URL") or "").strip()
+    if public_url and not public_url.startswith(("https://", "http://")):
+        raise DataValidationError("ESURAT_PUBLIC_URL harus diawali http:// atau https://")
+    app.config["PUBLIC_URL"] = public_url
 
     auth_users = _load_auth_users(app.config)
     if app.config.get("AUTH_ENABLED") is None:
@@ -163,6 +180,8 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
     if not app.config.get("SECRET_KEY"):
         # Aman untuk satu proses local-only; deployment publik/auth wajib memberi secret stabil.
         app.config["SECRET_KEY"] = secrets.token_hex(32)
+    if app.config["AUTH_ENABLED"] and app.config.get("TRUST_PROXY"):
+        app.wsgi_app = cast(Any, ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1))
     if (
         not app.config["AUTH_ENABLED"]
         and not _is_loopback_bind(str(app.config["BIND_HOST"]))
@@ -198,29 +217,65 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
     login_attempts_lock = threading.Lock()
     app.extensions["database_initialized"] = False
 
+    def is_admin_host_request() -> bool:
+        if not admin_hosts:
+            return True
+        return _request_hostname(request.host) in admin_hosts
+
+    def is_public_host_request() -> bool:
+        host = _request_hostname(request.host)
+        if public_hosts:
+            return host in public_hosts
+        if admin_hosts and host in admin_hosts:
+            return False
+        return True
+
+    def public_portal_url() -> str:
+        configured = str(app.config.get("PUBLIC_URL") or "").strip()
+        if configured:
+            return configured
+        if is_public_host_request():
+            return url_for("index")
+        return ""
+
+    def safe_next_path(raw_next: str | None, fallback: str | None = None) -> str:
+        target = (raw_next or "").strip()
+        default_target = fallback or url_for("admin_dashboard")
+        if (
+            not target.startswith("/")
+            or target.startswith("//")
+            or "\\" in target
+            or any(ord(char) < 32 for char in target)
+            or target.split("?", 1)[0] == "/admin/login"
+        ):
+            return default_target
+        return target
+
     def csrf_failure_response(endpoint: str):
         """Keep API errors machine-readable and browser form failures user-friendly."""
 
         message = "Sesi keamanan telah diperbarui. Silakan ulangi tindakan Anda."
         if endpoint == "logout" and not request.is_json:
             session.clear()
-            if app.config["AUTH_ENABLED"]:
-                return redirect(url_for("login", notice="session_expired"), code=303)
-            return redirect(url_for("index"), code=303)
+            if app.config["AUTH_ENABLED"] and is_admin_host_request():
+                return redirect(url_for("admin_login", notice="session_expired"), code=303)
+            return redirect(public_portal_url() or url_for("index"), code=303)
 
         browser_form_targets = {
             "admin_template_upload": "admin_templates",
             "admin_template_delete": "admin_templates",
+            "admin_template_activate": "admin_templates",
             "admin_history_cancel": "admin_history",
         }
-        if not request.is_json and endpoint == "login":
+        if not request.is_json and endpoint == "admin_login":
             session["csrf_token"] = secrets.token_urlsafe(32)
             return (
                 render_template(
                     "login.html",
                     error=message,
                     notice=None,
-                    next_path=request.form.get("next", ""),
+                    next_path=safe_next_path(request.form.get("next"), ""),
+                    public_portal_url=public_portal_url(),
                 ),
                 403,
             )
@@ -312,12 +367,22 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
             "admin_archive_download",
             "admin_history_cancel",
             "admin_templates",
+            "admin_template_activate",
             "admin_template_delete",
+            "admin_template_download",
             "admin_template_upload",
             "api_cancel_history",
         }
+        admin_portal_endpoints = staff_endpoints | admin_endpoints | {"admin_login"}
+        if admin_hosts and not is_admin_host_request() and (
+            endpoint in admin_portal_endpoints or request.path.startswith("/admin")
+        ):
+            return error_response("Halaman tidak ditemukan", 404)
+        if endpoint == "index" and admin_hosts and is_admin_host_request() and not is_public_host_request():
+            return redirect(url_for("admin_dashboard"))
+
         authenticated = bool(session.get("authenticated"))
-        public_endpoints = {"login", "api_csrf", "static", "logout", "healthz"}
+        public_endpoints = {"admin_login", "api_csrf", "static", "logout", "healthz", "favicon", "robots_txt"}
         if (
             app.config["AUTH_ENABLED"]
             and app.config["REQUIRE_LOGIN"]
@@ -325,21 +390,21 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
             and endpoint not in public_endpoints
         ):
             if request.method == "GET" and not request.path.startswith("/api/"):
-                return redirect(url_for("login", next=request.full_path.rstrip("?")))
+                return redirect(url_for("admin_login", next=request.full_path.rstrip("?")))
             return jsonify({
                 "error": "Sesi telah berakhir atau Anda belum masuk. Silakan login kembali.",
                 "code": "auth_required",
-                "login_url": url_for("login", next="/"),
+                "login_url": url_for("admin_login", next="/"),
             }), 401
         if endpoint in staff_endpoints and (
             not authenticated or session.get("role") not in {"admin", "operator"}
         ):
             if request.method == "GET" and not request.path.startswith("/api/"):
-                return redirect(url_for("login", next=request.full_path.rstrip("?")))
+                return redirect(url_for("admin_login", next=request.full_path.rstrip("?")))
             return _json_error("Akses staf TU diperlukan", 403)
         if endpoint in admin_endpoints and session.get("role") != "admin":
             if not authenticated and request.method == "GET" and not request.path.startswith("/api/"):
-                return redirect(url_for("login", next=request.full_path.rstrip("?")))
+                return redirect(url_for("admin_login", next=request.full_path.rstrip("?")))
             return error_response("Akses admin diperlukan", 403, {"role": "admin diperlukan"})
 
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
@@ -414,6 +479,18 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         app.logger.exception("Kesalahan aplikasi tidak terduga", exc_info=exc)
         return error_response("Terjadi kesalahan internal. Silakan coba lagi atau hubungi administrator.", 500)
 
+    @app.get("/favicon.ico")
+    def favicon():
+        icon_path = Path(app.static_folder or str(PROJECT_ROOT / "static")) / "smada.png"
+        return send_file(str(icon_path), mimetype="image/png", max_age=86400)
+
+    @app.get("/robots.txt")
+    def robots_txt():
+        return app.response_class(
+            "User-agent: *\nDisallow: /admin/\nDisallow: /api/\n",
+            mimetype="text/plain; charset=utf-8",
+        )
+
     @app.get("/")
     def index():
         today_iso = _now().date().isoformat()
@@ -438,19 +515,26 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
 
     @app.get("/api/csrf")
     def api_csrf():
+        authenticated = bool(session.get("authenticated"))
+        login_required = bool(app.config["AUTH_ENABLED"] and app.config["REQUIRE_LOGIN"])
+        show_login_url = bool(
+            app.config["AUTH_ENABLED"]
+            and is_admin_host_request()
+            and (login_required or authenticated)
+        )
         return jsonify(
             {
                 "csrf_token": _csrf_token(),
-                "authenticated": bool(session.get("authenticated")),
+                "authenticated": authenticated,
                 "auth_enabled": bool(app.config["AUTH_ENABLED"]),
-                "login_required": bool(app.config["AUTH_ENABLED"] and app.config["REQUIRE_LOGIN"]),
-                "login_url": url_for("login", next="/"),
-                "role": session.get("role", "user") if session.get("authenticated") else "user",
+                "login_required": login_required,
+                "login_url": url_for("admin_login", next="/") if show_login_url else None,
+                "role": session.get("role", "user") if authenticated else "user",
             }
         )
 
-    @app.route("/login", methods=["GET", "POST"])
-    def login():
+    @app.route("/admin/login", methods=["GET", "POST"])
+    def admin_login():
         if not app.config["AUTH_ENABLED"]:
             return redirect(url_for("index")) if request.method == "GET" else _json_error(
                 "Login admin belum dikonfigurasi; aplikasi berjalan local-only", 400
@@ -467,7 +551,8 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
                 "login.html",
                 error=None,
                 notice=notice,
-                next_path=request.args.get("next", ""),
+                next_path=safe_next_path(request.args.get("next"), ""),
+                public_portal_url=public_portal_url(),
             )
 
         data = request.get_json(silent=True) if request.is_json else request.form
@@ -498,8 +583,16 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
                 response = (
                     _json_error(message, 429)
                     if request.is_json
-                    else (render_template("login.html", error=message, notice=None,
-                                          next_path=request.form.get("next", "")), 429)
+                    else (
+                        render_template(
+                            "login.html",
+                            error=message,
+                            notice=None,
+                            next_path=safe_next_path(request.form.get("next"), ""),
+                            public_portal_url=public_portal_url(),
+                        ),
+                        429,
+                    )
                 )
                 return response
 
@@ -518,7 +611,8 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
                     "login.html",
                     error="Username atau password salah.",
                     notice=None,
-                    next_path=request.form.get("next", ""),
+                    next_path=safe_next_path(request.form.get("next"), ""),
+                    public_portal_url=public_portal_url(),
                 ),
                 401,
             )
@@ -541,12 +635,7 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
                     "role": user["role"],
                 }
             )
-        next_path = request.form.get("next", "")
-        if (
-            not next_path.startswith("/") or next_path.startswith("//")
-            or "\\" in next_path or any(ord(char) < 32 for char in next_path)
-        ):
-            next_path = url_for("admin_dashboard")
+        next_path = safe_next_path(request.form.get("next"), url_for("admin_dashboard"))
         return redirect(next_path)
 
     @app.post("/logout")
@@ -554,9 +643,9 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         session.clear()
         if request.is_json:
             return jsonify({"ok": True})
-        if request.form.get("next") == "login" and app.config["AUTH_ENABLED"]:
-            return redirect(url_for("login"))
-        return redirect(url_for("index"))
+        if request.form.get("next") == "login" and app.config["AUTH_ENABLED"] and is_admin_host_request():
+            return redirect(url_for("admin_login"))
+        return redirect(public_portal_url() or url_for("index"))
 
     def admin_shell_context(active_page: str) -> dict[str, Any]:
         registry = letter_registry()
@@ -565,6 +654,7 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
             "active_page": active_page,
             "username": session.get("username", "admin"),
             "role": session.get("role", "admin"),
+            "public_portal_url": public_portal_url(),
             "account_count": len(auth_users),
             "database_label": (
                 "PostgreSQL / Supabase"
@@ -659,11 +749,15 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
             for key, info in letter_registry().items()
             if info.get("is_custom")
         ]
+        inactive_templates = load_inactive_custom_templates(app.config["DATABASE"])
+        for item in inactive_templates:
+            item["updated_at_display"] = format_admin_timestamp(item.get("updated_at"))
         builtin = [dict(info, key=key) for key, info in JENIS_SURAT.items()]
         context = admin_shell_context("templates")
         context.update(
             {
                 "custom_templates": custom,
+                "inactive_templates": inactive_templates,
                 "builtin_templates": builtin,
                 "archive_codes": state["kode_arsip"],
                 "error": error,
@@ -796,6 +890,32 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         refresh_custom_templates()
         return redirect(url_for("admin_templates", success="Template berhasil dinonaktifkan"))
 
+    @app.post("/admin/templates/<key>/activate")
+    def admin_template_activate(key: str):
+        if not TEMPLATE_KEY_RE.fullmatch(key):
+            return error_response("Template kustom tidak ditemukan", 404)
+        if request.form.get("confirm") != "ACTIVATE":
+            return error_response("Konfirmasi pengaktifan kembali diperlukan", 422)
+        if not activate_custom_template(app.config["DATABASE"], key):
+            return error_response("Template nonaktif tidak ditemukan", 404)
+        refresh_custom_templates()
+        return redirect(url_for("admin_templates", success="Template berhasil diaktifkan kembali"))
+
+    @app.get("/admin/templates/<key>/download")
+    def admin_template_download(key: str):
+        if not TEMPLATE_KEY_RE.fullmatch(key):
+            return error_response("Template kustom tidak ditemukan", 404)
+        template_file = load_custom_template_blob(app.config["DATABASE"], key)
+        if template_file is None:
+            return error_response("Template kustom tidak ditemukan", 404)
+        filename = secure_filename(str(template_file["filename"])) or f"{key}.docx"
+        return send_file(
+            io.BytesIO(template_file["content"]),
+            as_attachment=True,
+            download_name=filename,
+            mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+
     @app.get("/healthz")
     def healthz():
         problems: list[str] = []
@@ -903,8 +1023,14 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         except ValueError:
             page = 1
         history = load_history_page(page, 20, clamp_page=True)
+        stored_ids = (
+            load_archive_file_ids([item["id"] for item in history["items"]])
+            if session.get("role") == "admin"
+            else set()
+        )
         for item in history["items"]:
             item["created_at_display"] = format_admin_timestamp(item.get("created_at"))
+            item["has_file"] = item["id"] in stored_ids
 
         filters = {
             "q": _request_value(request.args, "q"),
@@ -1017,7 +1143,7 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         try:
             row = conn.execute(_sql(
                 f"SELECT id, created_at, updated_at, jenis_surat, nomor_surat, nama_pemohon, "
-                f"id_pemohon, kategori, keperluan, status, created_by, created_by_role, "
+                f"id_pemohon, kategori, keperluan, status, error, created_by, created_by_role, "
                 f"cancelled_at, cancelled_by, cancel_reason FROM {_table('riwayat_surat', postgres)} WHERE id = ?",
                 postgres,
             ), (record_id,)).fetchone()
@@ -1028,7 +1154,17 @@ def create_app(config: Mapping[str, Any] | None = None) -> Flask:
         item = dict(row)
         for name in ("created_at", "updated_at", "cancelled_at"):
             item[name + "_display"] = format_admin_timestamp(item.get(name))
-        return render_template("admin_history_detail.html", item=item, **admin_shell_context("history"))
+        has_archive_file = (
+            session.get("role") == "admin"
+            and item.get("status") == "generated"
+            and record_id in load_archive_file_ids([record_id])
+        )
+        return render_template(
+            "admin_history_detail.html",
+            item=item,
+            has_archive_file=has_archive_file,
+            **admin_shell_context("history"),
+        )
 
     @app.post("/admin/history/<int:record_id>/cancel")
     def admin_history_cancel(record_id: int):

@@ -195,6 +195,8 @@ python scripts/provision_vercel.py --project-ref <project-ref> --region <region>
 
 Jalankan seluruh migrasi di `supabase/migrations/` secara berurutan, termasuk
 migrasi role runtime, tabel `custom_templates`, dan arsip surat, sebelum provisioning.
+Migrasi arsip memberi role `esurat_runtime` akses baca/tulis minimum yang dibutuhkan
+aplikasi dan tetap membatasi akses melalui RLS.
 Untuk deployment yang sudah berjalan, terapkan migrasi baru sebelum memperbarui
 versi aplikasi karena startup PostgreSQL sekarang memverifikasi tabel arsip.
 Password

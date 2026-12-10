@@ -36,7 +36,11 @@
       <div>
         <span class="admin-metric-label">Perlu perhatian</span>
         <strong>{{ overview.needs_attention }}</strong>
-        <small>{{ overview.status.failed }} gagal · {{ overview.status.rendering }} diproses</small>
+        <small>
+          <a class="admin-text-link" href="{{ url_for('admin_history', status='failed') }}">{{ overview.status.failed }} gagal</a>
+          ·
+          <a class="admin-text-link" href="{{ url_for('admin_history', status='rendering') }}">{{ overview.status.rendering }} diproses</a>
+        </small>
       </div>
     </article>
   </section>
@@ -119,7 +123,13 @@
             <span><strong>Periksa riwayat</strong><small>{{ 'Cari, ekspor, atau batalkan' if role == 'admin' else 'Cari dan ekspor rekap' }}</small></span>
             <i class="fa-solid fa-chevron-right"></i>
           </a>
-          {% if role == 'admin' %}<a href="{{ url_for('admin_templates') }}">
+          {% if role == 'admin' %}
+          <a href="{{ url_for('admin_archive') }}">
+            <span class="quick-action-icon quick-blue"><i class="fa-solid fa-box-archive"></i></span>
+            <span><strong>Arsip surat digital</strong><small>Unduh salinan DOCX/PDF resmi</small></span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </a>
+          <a href="{{ url_for('admin_templates') }}">
             <span class="quick-action-icon quick-green"><i class="fa-solid fa-file-word"></i></span>
             <span><strong>Kelola template</strong><small>{{ total_template_count }} template aktif</small></span>
             <i class="fa-solid fa-chevron-right"></i>

@@ -42,7 +42,7 @@ class TUWorkflowTests(unittest.TestCase):
     def login(self, username="operator-satu", client=None):
         client = client or self.client
         token = client.get("/api/csrf").get_json()["csrf_token"]
-        response = client.post("/login", data={
+        response = client.post("/admin/login", data={
             "csrf_token": token, "username": username, "password": "test-password",
         })
         self.assertEqual(response.status_code, 302)
@@ -60,7 +60,7 @@ class TUWorkflowTests(unittest.TestCase):
 
     def test_anonymous_cannot_read_personnel_or_allocate_numbers(self):
         self.assertEqual(self.client.get("/").status_code, 302)
-        login = self.client.get("/login").get_data(as_text=True)
+        login = self.client.get("/admin/login").get_data(as_text=True)
         self.assertNotIn("Buat surat tanpa login", login)
         for path in ("/api/list/guru", "/api/list/murid", "/api/search?q=Guru", "/api/list/riwayat", "/api/fields/izin_guru"):
             response = self.client.get(path)
@@ -124,6 +124,10 @@ class TUWorkflowTests(unittest.TestCase):
         page = self.client.get("/admin/archive")
         self.assertEqual(page.status_code, 200)
         self.assertIn(b"Unduh dokumen", page.data)
+        history_admin_html = self.client.get("/admin/history").get_data(as_text=True)
+        self.assertIn(f"/admin/archive/{row[0]}/download", history_admin_html)
+        detail_admin_html = self.client.get(f"/admin/history/{row[0]}").get_data(as_text=True)
+        self.assertIn(f"/admin/archive/{row[0]}/download", detail_admin_html)
         download = self.client.get(f"/admin/archive/{row[0]}/download")
         self.assertEqual(download.status_code, 200)
         self.assertEqual(download.data, generated.data)
@@ -144,7 +148,7 @@ class TUWorkflowTests(unittest.TestCase):
         response = self.client.get("/api/list/guru")
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["code"], "auth_required")
-        self.assertTrue(self.client.get("/admin/history?q=surat").headers["Location"].startswith("/login?next="))
+        self.assertTrue(self.client.get("/admin/history?q=surat").headers["Location"].startswith("/admin/login?next="))
         self.assertFalse(self.client.get("/api/csrf").get_json()["authenticated"])
 
     def test_changed_or_disabled_user_invalidates_session(self):
@@ -177,8 +181,8 @@ class TUWorkflowTests(unittest.TestCase):
     def test_login_throttling_remains_a_browser_page(self):
         token = self.client.get("/api/csrf").get_json()["csrf_token"]
         for _ in range(5):
-            self.assertEqual(self.client.post("/login", data={"csrf_token": token, "username": "missing", "password": "wrong"}).status_code, 401)
-        blocked = self.client.post("/login", data={"csrf_token": token, "username": "missing", "password": "wrong"})
+            self.assertEqual(self.client.post("/admin/login", data={"csrf_token": token, "username": "missing", "password": "wrong"}).status_code, 401)
+        blocked = self.client.post("/admin/login", data={"csrf_token": token, "username": "missing", "password": "wrong"})
         self.assertEqual(blocked.status_code, 429)
         self.assertEqual(blocked.mimetype, "text/html")
         self.assertIn("Terlalu banyak percobaan", blocked.get_data(as_text=True))
@@ -226,7 +230,7 @@ class TUWorkflowTests(unittest.TestCase):
         for next_path in ("//evil.example", "/\\evil.example", "https://evil.example"):
             client = self.app.test_client()
             token = client.get("/api/csrf").get_json()["csrf_token"]
-            response = client.post("/login", data={"csrf_token": token, "username": "operator-satu", "password": "test-password", "next": next_path})
+            response = client.post("/admin/login", data={"csrf_token": token, "username": "operator-satu", "password": "test-password", "next": next_path})
             self.assertEqual(response.headers["Location"], "/admin")
 
     def test_admin_can_cancel_and_read_audit_detail(self):

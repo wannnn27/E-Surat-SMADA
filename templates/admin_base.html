@@ -6,6 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}Admin{% endblock %} - E-Surat SMADA</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='smada.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/regular.min.css') }}">
@@ -14,13 +15,26 @@
 <body class="admin-page">
   <div class="admin-app-shell">
     <aside class="admin-sidebar">
-      <a class="admin-brand" href="{{ url_for('admin_dashboard') }}">
-        <img src="{{ url_for('static', filename='smada.png') }}" alt="Logo SMADA">
-        <span>
-          <strong>E-SURAT SMADA</strong>
-          <small>{{ 'Panel Administrator' if role == 'admin' else 'Ruang Kerja TU' }}</small>
-        </span>
-      </a>
+      <div class="admin-brand-row">
+        <a class="admin-brand" href="{{ url_for('admin_dashboard') }}">
+          <img src="{{ url_for('static', filename='smada.png') }}" alt="Logo SMADA">
+          <span>
+            <strong>E-SURAT SMADA</strong>
+            <small>{{ 'Panel Administrator' if role == 'admin' else 'Ruang Kerja TU' }}</small>
+          </span>
+        </a>
+        <div class="admin-mobile-account">
+          <span class="admin-mobile-user" title="{{ username }} ({{ role | upper }})">{{ username }}</span>
+          <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="login">
+            <button class="admin-mobile-logout" type="submit" aria-label="Keluar dari akun">
+              <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
+              <span>Keluar</span>
+            </button>
+          </form>
+        </div>
+      </div>
 
       <nav class="admin-nav" aria-label="Navigasi administrator">
         <p class="admin-nav-label">Workspace</p>
@@ -47,9 +61,11 @@
         </a>
 
         <p class="admin-nav-label">Pindah workspace</p>
-        <a class="admin-nav-item" href="{{ url_for('index') }}">
+        {% if public_portal_url %}
+        <a class="admin-nav-item" href="{{ public_portal_url }}">
           <i class="fa-solid fa-arrow-up-right-from-square"></i><span>Buka aplikasi surat</span>
         </a>
+        {% endif %}
         <a class="admin-nav-item" href="{{ url_for('admin_master_data') }}#kode-arsip">
           <i class="fa-solid fa-bookmark"></i><span>Kode Arsip</span>
         </a>
@@ -82,9 +98,11 @@
         </div>
         <div class="admin-topbar-actions">
           {% block actions %}
-            <a class="admin-btn admin-btn-primary" href="{{ url_for('index') }}">
+            {% if public_portal_url %}
+            <a class="admin-btn admin-btn-primary" href="{{ public_portal_url }}">
               <i class="fa-solid fa-plus"></i> Buat surat
             </a>
+            {% endif %}
           {% endblock %}
         </div>
       </header>

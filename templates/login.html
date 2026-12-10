@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>Masuk - E-Surat SMADA</title>
+  <title>Login Administrator - E-Surat SMADA</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='smada.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/regular.min.css') }}">
@@ -17,7 +18,8 @@
   <main class="login-shell" aria-labelledby="login-title">
     <section class="login-showcase" aria-label="Tentang E-Surat SMADA">
       <div class="login-showcase-content">
-        <a class="login-showcase-brand" href="{{ url_for('index') }}" aria-label="Kembali ke E-Surat SMADA">
+        {% if public_portal_url %}
+        <a class="login-showcase-brand" href="{{ public_portal_url }}" aria-label="Buka Portal E-Surat SMADA">
           <span class="login-showcase-logo">
             <img src="{{ url_for('static', filename='smada.png') }}" alt="Logo SMAN 2 Wonosari">
           </span>
@@ -26,6 +28,17 @@
             <small>SMAN 2 Wonosari</small>
           </span>
         </a>
+        {% else %}
+        <div class="login-showcase-brand">
+          <span class="login-showcase-logo">
+            <img src="{{ url_for('static', filename='smada.png') }}" alt="Logo SMAN 2 Wonosari">
+          </span>
+          <span>
+            <strong>E-SURAT SMADA</strong>
+            <small>SMAN 2 Wonosari</small>
+          </span>
+        </div>
+        {% endif %}
 
         <div class="login-showcase-copy">
           <span class="login-showcase-badge">
@@ -61,10 +74,12 @@
     </section>
 
     <section class="login-panel">
-      <a class="login-back-link" href="{{ url_for('index') }}">
+      {% if public_portal_url %}
+      <a class="login-back-link" href="{{ public_portal_url }}">
         <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-        Kembali ke aplikasi
+        Buka Portal E-Surat
       </a>
+      {% endif %}
 
       <div class="login-card">
         <div class="login-panel-brand" aria-hidden="true">
@@ -77,8 +92,8 @@
             <i class="fa-solid fa-user-shield"></i>
           </span>
           <p class="login-eyebrow">RUANG KERJA TATA USAHA</p>
-          <h2 id="login-title">Selamat datang kembali</h2>
-          <p>Masukkan akun admin untuk mengelola template, data, dan riwayat surat.{% if not login_required %} Pengguna dapat membuat surat tanpa login.{% endif %}</p>
+          <h2 id="login-title">Portal Login Administrator</h2>
+          <p>Masukkan akun administrator atau operator TU untuk mengelola template, data, arsip, dan riwayat surat.</p>
         </div>
 
         {% if error %}
@@ -95,7 +110,7 @@
           </div>
         {% endif %}
 
-        <form class="login-form" method="post" action="{{ url_for('login') }}">
+        <form class="login-form" method="post" action="{{ url_for('admin_login') }}">
           <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="next" value="{{ next_path }}">
 
@@ -125,9 +140,9 @@
           <p>Sesi berakhir paling lambat {{ session_hours }} jam setelah login. Selalu keluar dari akun setelah pekerjaan selesai.</p>
         </div>
 
-        {% if not login_required %}<p class="login-help">
+        {% if not login_required and public_portal_url %}<p class="login-help">
           Pengguna umum tidak memerlukan akun.
-          <a href="{{ url_for('index') }}">Buat surat tanpa login</a>
+          <a href="{{ public_portal_url }}">Buat surat tanpa login</a>
         </p>
         {% else %}<p class="login-help">Belum memiliki akun? Hubungi administrator TU sekolah.</p>{% endif %}
       </div>

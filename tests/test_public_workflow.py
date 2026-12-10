@@ -28,13 +28,19 @@ class PublicWorkflowTests(unittest.TestCase):
 
     def test_user_can_preview_and_download_without_login(self):
         self.assertFalse(self.app.config["REQUIRE_LOGIN"])
-        self.assertEqual(self.client.get("/").status_code, 200)
-        self.assertIn("Login Admin", self.client.get("/").get_data(as_text=True))
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        home_html = home.get_data(as_text=True)
+        self.assertNotIn("Login Admin", home_html)
+        self.assertNotIn("/admin/login", home_html)
+        self.assertNotIn('href="/login', home_html)
+        self.assertEqual(self.client.get("/login").status_code, 404)
         for path in ("/api/fields/surat_keterangan_guru", "/api/search?q=GURU&kategori=guru", "/api/list/guru", "/api/list/murid", "/api/list/kode_arsip"):
             self.assertEqual(self.client.get(path).status_code, 200, path)
         state = self.client.get("/api/csrf").get_json()
         self.assertFalse(state["authenticated"])
         self.assertFalse(state["login_required"])
+        self.assertIsNone(state["login_url"])
         form = self.form()
         preview = self.client.post("/api/preview_render", data=form, headers={"X-CSRFToken": state["csrf_token"]})
         self.assertEqual(preview.status_code, 200)
@@ -51,7 +57,7 @@ class PublicWorkflowTests(unittest.TestCase):
         for path in ("/admin", "/admin/history", "/admin/history/1", "/admin/master-data", "/admin/templates"):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 302, path)
-            self.assertIn("/login", response.headers["Location"])
+            self.assertIn("/admin/login", response.headers["Location"])
         for path in ("/api/list/riwayat", "/api/history/export.csv"):
             self.assertEqual(self.client.get(path).status_code, 403, path)
         token = self.client.get("/api/csrf").get_json()["csrf_token"]
@@ -68,3 +74,30 @@ class PublicWorkflowTests(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/templates").status_code, 200)
         self.assertEqual(self.client.get("/api/list/riwayat").status_code, 200)
         self.assertEqual(self.app.test_client().get("/").status_code, 200)
+
+    def test_host_separation_isolates_admin_routes_from_esurat_domain(self):
+        config = dict(self.app.config)
+        config["ADMIN_HOSTS"] = "admin.esurat.example"
+        config["PUBLIC_HOSTS"] = "esurat.example"
+        config["PUBLIC_URL"] = "https://esurat.example"
+        separated = esurat.create_app(config)
+        client = separated.test_client()
+
+        public_home = client.get("/", headers={"Host": "esurat.example"})
+        self.assertEqual(public_home.status_code, 200)
+        public_html = public_home.get_data(as_text=True)
+        self.assertNotIn("Login Admin", public_html)
+        self.assertNotIn("/admin/login", public_html)
+        for hidden_path in ("/admin", "/admin/login", "/admin/history", "/api/list/riwayat"):
+            self.assertEqual(
+                client.get(hidden_path, headers={"Host": "esurat.example"}).status_code,
+                404,
+                hidden_path,
+            )
+
+        admin_root = client.get("/", headers={"Host": "admin.esurat.example"}, follow_redirects=False)
+        self.assertEqual(admin_root.status_code, 302)
+        self.assertEqual(admin_root.headers["Location"], "/admin")
+        admin_login_page = client.get("/admin/login", headers={"Host": "admin.esurat.example"})
+        self.assertEqual(admin_login_page.status_code, 200)
+        self.assertIn("https://esurat.example", admin_login_page.get_data(as_text=True))

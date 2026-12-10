@@ -18,6 +18,7 @@
   const statsData = parseJsonScript('statsDataJson', {});
   const currentRole = document.documentElement.getAttribute('data-role') || '';
   let csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  let loginUrl = '/admin/login?next=/';
 
   const elements = {
     appRoot: document.querySelector('.app-container'),
@@ -41,11 +42,16 @@
     previewModal: byId('previewModal'),
     summaryList: byId('summaryList'),
     downloadStatus: byId('downloadStatus'),
+    generatedNumberBanner: byId('generatedNumberBanner'),
+    generatedNumberText: byId('generatedNumberText'),
+    copyLetterNumberBtn: byId('copyLetterNumberBtn'),
     modalDownloadBtn: byId('modalDownloadBtn'),
     modalDownloadPdfBtn: byId('modalDownloadPdfBtn'),
     modalEditBtn: byId('modalEditBtn'),
     modalCloseBtn: byId('modalCloseBtn'),
     reopenSummaryBtn: byId('reopenSummaryBtn'),
+    templateFilterInput: byId('templateFilterInput'),
+    templateFilterEmpty: byId('templateFilterEmpty'),
     gridGuru: byId('gridGuru'),
     gridMurid: byId('gridMurid'),
     gridUmum: byId('gridUmum'),
@@ -266,7 +272,7 @@
     const text = document.createElement('p');
     text.textContent = 'Sesi Anda telah berakhir. Formulir tetap terbuka. Masuk kembali dengan akun yang sama, lalu ulangi tindakan.';
     const link = document.createElement('a');
-    link.href = '/login?next=/';
+    link.href = loginUrl || '/admin/login?next=/';
     link.target = '_blank';
     link.rel = 'noopener';
     link.className = 'admin-btn admin-btn-secondary';
@@ -326,6 +332,7 @@
       throw new Error('Sesi tidak dapat diperbarui. Muat ulang halaman atau login kembali.');
     }
     applyCsrfToken(payload.csrf_token);
+    if (payload.login_url) loginUrl = String(payload.login_url);
     if (payload.login_required && !payload.authenticated) {
       showLoginNotice();
       throw new Error('Sesi berakhir. Login kembali dengan akun yang sama, lalu ulangi tindakan.');
@@ -412,6 +419,20 @@
     elements.selectedPerson.hidden = true;
   }
 
+  function hideGeneratedNumberBanner() {
+    if (elements.generatedNumberBanner) elements.generatedNumberBanner.hidden = true;
+    if (elements.generatedNumberText) elements.generatedNumberText.textContent = '-';
+    if (elements.copyLetterNumberBtn) {
+      setButtonContent(elements.copyLetterNumberBtn, 'Salin Nomor', 'fa-regular fa-copy');
+    }
+  }
+
+  function showGeneratedNumberBanner(letterNumber) {
+    if (!elements.generatedNumberBanner || !elements.generatedNumberText || !letterNumber) return;
+    elements.generatedNumberText.textContent = letterNumber;
+    elements.generatedNumberBanner.hidden = false;
+  }
+
   function invalidateSummary() {
     state.dataVersion += 1;
     state.summary = null;
@@ -421,6 +442,7 @@
     abortRequest('summary');
     abortRequest('download');
     setStatus(elements.downloadStatus, '', 'info');
+    hideGeneratedNumberBanner();
     resetDownloadButtons();
     updateStepAvailability();
   }
@@ -470,12 +492,48 @@
     elements.gridGuru.hidden = kategori !== 'guru';
     elements.gridMurid.hidden = kategori !== 'murid';
     elements.gridUmum.hidden = kategori !== 'umum';
+    filterTemplateCards();
 
     if (state.phase === 1) {
       elements.wizardHeaderBadge.textContent = 'Kategori: ' + categoryLabel(kategori);
       elements.wizardHeaderBadge.className = kategori === 'murid'
         ? 'header-pill-badge purple'
         : 'header-pill-badge';
+    }
+  }
+
+  function filterTemplateCards() {
+    const query = elements.templateFilterInput ? elements.templateFilterInput.value.trim().toLowerCase() : '';
+    const grids = {
+      guru: elements.gridGuru,
+      murid: elements.gridMurid,
+      umum: elements.gridUmum
+    };
+    const countIds = {
+      guru: 'tabCountGuru',
+      murid: 'tabCountMurid',
+      umum: 'tabCountUmum'
+    };
+    let activeVisible = 0;
+
+    Object.entries(grids).forEach(([kategori, grid]) => {
+      if (!grid) return;
+      let visibleCount = 0;
+      grid.querySelectorAll('.surat-select-card[data-key]').forEach((card) => {
+        const key = card.getAttribute('data-key') || '';
+        const info = jenisSuratData[key] || {};
+        const haystack = [key, info.label, info.deskripsi, info.badge].join(' ').toLowerCase();
+        const matches = !query || haystack.includes(query);
+        card.hidden = !matches;
+        if (matches) visibleCount += 1;
+      });
+      const countBadge = byId(countIds[kategori]);
+      if (countBadge) countBadge.textContent = String(visibleCount);
+      if (kategori === state.kategori) activeVisible = visibleCount;
+    });
+
+    if (elements.templateFilterEmpty) {
+      elements.templateFilterEmpty.hidden = !(query && activeVisible === 0);
     }
   }
 
@@ -1358,6 +1416,7 @@
         state.summary.context.nomor_surat = letterNumber;
         renderSummary(state.summary);
       }
+      if (letterNumber) showGeneratedNumberBanner(letterNumber);
       setStatus(
         elements.downloadStatus,
         letterNumber
@@ -1639,11 +1698,14 @@
     elements.summaryList.replaceChildren();
     elements.searchBox.value = '';
     elements.searchBox.placeholder = 'Ketik minimal 2 huruf nama, NIP, atau NIS...';
+    if (elements.templateFilterInput) elements.templateFilterInput.value = '';
+    filterTemplateCards();
     clearSearchResults();
     clearSelectedPersonDisplay();
     setStatus(elements.wizardStatus, 'Formulir berhasil direset.', 'success');
     setStatus(elements.fieldsStatus, '', 'info');
     setStatus(elements.downloadStatus, '', 'info');
+    hideGeneratedNumberBanner();
     resetDownloadButtons();
     setStatus(elements.searchStatus, 'Ketik minimal 2 karakter, lalu pilih data dari hasil resmi.', 'info');
     activateCategory('guru', { resetMismatch: false });
@@ -1715,6 +1777,38 @@
         clearSearchResults();
       }
     });
+
+    if (elements.templateFilterInput) {
+      elements.templateFilterInput.addEventListener('input', filterTemplateCards);
+    }
+    if (elements.copyLetterNumberBtn) {
+      elements.copyLetterNumberBtn.addEventListener('click', async () => {
+        const numberText = (elements.generatedNumberText && elements.generatedNumberText.textContent || '').trim();
+        if (!numberText || numberText === '-') return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(numberText);
+          } else {
+            const temp = document.createElement('textarea');
+            temp.value = numberText;
+            temp.style.position = 'fixed';
+            temp.style.opacity = '0';
+            document.body.append(temp);
+            temp.select();
+            document.execCommand('copy');
+            temp.remove();
+          }
+          setButtonContent(elements.copyLetterNumberBtn, 'Tersalin', 'fa-solid fa-check');
+          window.setTimeout(() => {
+            if (elements.copyLetterNumberBtn) {
+              setButtonContent(elements.copyLetterNumberBtn, 'Salin Nomor', 'fa-regular fa-copy');
+            }
+          }, 2000);
+        } catch (_err) {
+          setButtonContent(elements.copyLetterNumberBtn, 'Salin Manual', 'fa-regular fa-copy');
+        }
+      });
+    }
 
     document.querySelectorAll('.category-tab').forEach((tab) => {
       tab.addEventListener('click', () => {

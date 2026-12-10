@@ -40,7 +40,7 @@ class AuditRegressionTests(unittest.TestCase):
     def test_json_arrays_and_scalars_do_not_crash_routes(self):
         token = self.client.get("/api/csrf").get_json()["csrf_token"]
         for payload in ([1], "text", 12, None):
-            response = self.client.post("/login", data=json.dumps(payload), content_type="application/json", headers={"X-CSRFToken": token})
+            response = self.client.post("/admin/login", data=json.dumps(payload), content_type="application/json", headers={"X-CSRFToken": token})
             self.assertEqual(response.status_code, 400)
         token = self.login("admin-tu")
         for payload in ([1], "text", 12):

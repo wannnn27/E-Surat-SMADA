@@ -38,6 +38,32 @@ def _is_loopback_bind(host: str) -> bool:
     return host.casefold() == "localhost" or _is_loopback_address(host)
 
 
+def _parse_host_list(raw: Any) -> set[str]:
+    """Parse daftar hostname dipisah koma menjadi set lowercase tanpa port."""
+
+    if not raw:
+        return set()
+    items = raw if isinstance(raw, (list, tuple, set)) else str(raw).split(",")
+    hosts: set[str] = set()
+    for item in items:
+        host = _request_hostname(str(item))
+        if host:
+            hosts.add(host)
+    return hosts
+
+
+def _request_hostname(host_header: str | None) -> str:
+    """Ambil hostname lowercase tanpa port dari header Host."""
+
+    text = (host_header or "").strip().casefold()
+    if not text:
+        return ""
+    if text.startswith("["):
+        end = text.find("]")
+        return text[1:end] if end != -1 else text
+    return text.split(":", 1)[0]
+
+
 def _csrf_token() -> str:
     token = session.get("csrf_token")
     if not token:

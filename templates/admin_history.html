@@ -103,6 +103,9 @@
                 </td>
                 <td class="admin-history-action-cell">
                   <a class="admin-text-link" href="{{ url_for('admin_history_detail', record_id=item.id) }}">Lihat detail</a>
+                  {% if role == 'admin' and item.has_file %}
+                    <small><a class="admin-text-link" href="{{ url_for('admin_archive_download', record_id=item.id) }}"><i class="fa-solid fa-download" aria-hidden="true"></i> Unduh dokumen</a></small>
+                  {% endif %}
                   {% if role == 'admin' and item.status in ['generated', 'failed'] %}
                     <details class="admin-cancel-disclosure">
                       <summary>Batalkan</summary>

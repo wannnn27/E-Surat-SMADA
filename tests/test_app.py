@@ -767,8 +767,18 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(browser.status_code, 200)
         browser_html = browser.get_data(as_text=True)
         self.assertIn('class="workspace-topbar"', browser_html)
-        self.assertIn("Login Admin", browser_html)
+        self.assertNotIn("Login Admin", browser_html)
+        self.assertNotIn("/admin/login", browser_html)
+        self.assertNotIn('href="/login', browser_html)
         self.assertIn("static/session.js", browser_html)
+        self.assertEqual(self.client.get("/login").status_code, 404)
+
+        favicon_resp = self.client.get("/favicon.ico")
+        self.assertEqual(favicon_resp.status_code, 200)
+        self.assertEqual(favicon_resp.mimetype, "image/png")
+        robots_resp = self.client.get("/robots.txt")
+        self.assertEqual(robots_resp.status_code, 200)
+        self.assertIn("Disallow: /admin/", robots_resp.get_data(as_text=True))
 
         api = self.client.get("/api/list/guru")
         self.assertEqual(api.status_code, 200)
@@ -782,22 +792,22 @@ class AuthenticationTests(unittest.TestCase):
         ):
             admin_page = self.client.get(admin_path, follow_redirects=False)
             self.assertEqual(admin_page.status_code, 302)
-            self.assertIn("/login?next=", admin_page.headers["Location"])
+            self.assertIn("/admin/login?next=", admin_page.headers["Location"])
         self.assertEqual(self.client.get("/api/list/riwayat").status_code, 403)
 
-        login_page = self.client.get("/login")
+        login_page = self.client.get("/admin/login")
         self.assertEqual(login_page.status_code, 200)
         self.assertIn("csrf_token", login_page.get_data(as_text=True))
         self.assertIn("static/session.js", login_page.get_data(as_text=True))
 
         missing_csrf = self.client.post(
-            "/login", data={"username": "operator-tu", "password": "password-pengujian"}
+            "/admin/login", data={"username": "operator-tu", "password": "password-pengujian"}
         )
         self.assertEqual(missing_csrf.status_code, 403)
 
         token = self.csrf()
         wrong = self.client.post(
-            "/login",
+            "/admin/login",
             data={
                 "csrf_token": token,
                 "username": "operator-tu",
@@ -808,7 +818,7 @@ class AuthenticationTests(unittest.TestCase):
 
         token = self.csrf()
         logged_in = self.client.post(
-            "/login",
+            "/admin/login",
             data={
                 "csrf_token": token,
                 "username": "operator-tu",
@@ -857,7 +867,7 @@ class AuthenticationTests(unittest.TestCase):
         admin_client = self.app.test_client()
         login_token = admin_client.get("/api/csrf").get_json()["csrf_token"]
         admin_client.post(
-            "/login",
+            "/admin/login",
             data={
                 "csrf_token": login_token,
                 "username": "operator-tu",
@@ -871,7 +881,7 @@ class AuthenticationTests(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(admin_logout.status_code, 302)
-        self.assertEqual(admin_logout.headers["Location"], "/login")
+        self.assertEqual(admin_logout.headers["Location"], "/admin/login")
 
     def test_stale_browser_form_csrf_never_exposes_raw_json(self) -> None:
         login_client = self.app.test_client()
@@ -879,7 +889,7 @@ class AuthenticationTests(unittest.TestCase):
         with login_client.session_transaction() as login_session:
             login_session["csrf_token"] = "rotated-login-token"
         stale_login = login_client.post(
-            "/login",
+            "/admin/login",
             data={
                 "_csrf_token": stale_login_token,
                 "username": "operator-tu",
@@ -893,7 +903,7 @@ class AuthenticationTests(unittest.TestCase):
         admin_client = self.app.test_client()
         login_token = admin_client.get("/api/csrf").get_json()["csrf_token"]
         logged_in = admin_client.post(
-            "/login",
+            "/admin/login",
             data={
                 "_csrf_token": login_token,
                 "username": "operator-tu",
@@ -926,7 +936,7 @@ class AuthenticationTests(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(stale_logout.status_code, 303)
-        self.assertEqual(stale_logout.headers["Location"], "/login?notice=session_expired")
+        self.assertEqual(stale_logout.headers["Location"], "/admin/login?notice=session_expired")
         self.assertNotEqual(stale_logout.mimetype, "application/json")
         with admin_client.session_transaction() as admin_session:
             self.assertNotIn("authenticated", admin_session)
@@ -939,12 +949,12 @@ class AuthenticationTests(unittest.TestCase):
         token = self.csrf()
         for _ in range(5):
             response = self.client.post(
-                "/login",
+                "/admin/login",
                 data={"csrf_token": token, "username": "tidak-ada", "password": "salah"},
             )
             self.assertEqual(response.status_code, 401)
         blocked = self.client.post(
-            "/login",
+            "/admin/login",
             data={"csrf_token": token, "username": "tidak-ada", "password": "salah"},
         )
         self.assertEqual(blocked.status_code, 429)
@@ -952,7 +962,7 @@ class AuthenticationTests(unittest.TestCase):
     def test_disabled_account_invalidates_existing_session(self) -> None:
         token = self.csrf()
         logged_in = self.client.post(
-            "/login",
+            "/admin/login",
             data={
                 "csrf_token": token,
                 "username": "operator-tu",
@@ -1017,7 +1027,7 @@ class PublicAdminWorkflowTests(unittest.TestCase):
     def login(self, client, username: str, password: str) -> str:
         token = client.get("/api/csrf").get_json()["csrf_token"]
         response = client.post(
-            "/login",
+            "/admin/login",
             data={"csrf_token": token, "username": username, "password": password},
         )
         self.assertEqual(response.status_code, 302)
@@ -1208,6 +1218,30 @@ class PublicAdminWorkflowTests(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(deleted.status_code, 302)
+        self.assertNotIn("custom_izin_murid", self.app.extensions["letter_registry"])
+
+        downloaded_template = admin.get("/admin/templates/custom_izin_murid/download")
+        self.assertEqual(downloaded_template.status_code, 200)
+        self.assertEqual(downloaded_template.data, template_bytes)
+
+        templates_html = admin.get("/admin/templates").get_data(as_text=True)
+        self.assertIn("Template dinonaktifkan", templates_html)
+        self.assertIn("Aktifkan kembali", templates_html)
+
+        reactivated = admin.post(
+            "/admin/templates/custom_izin_murid/activate",
+            data={"_csrf_token": admin_csrf, "confirm": "ACTIVATE"},
+            follow_redirects=False,
+        )
+        self.assertEqual(reactivated.status_code, 302)
+        self.assertIn("custom_izin_murid", self.app.extensions["letter_registry"])
+
+        deleted_again = admin.post(
+            "/admin/templates/custom_izin_murid/delete",
+            data={"_csrf_token": admin_csrf, "confirm": "DELETE"},
+            follow_redirects=False,
+        )
+        self.assertEqual(deleted_again.status_code, 302)
         self.assertNotIn("custom_izin_murid", self.app.extensions["letter_registry"])
 
     def test_admin_custom_template_supports_unlimited_multiperson(self) -> None:

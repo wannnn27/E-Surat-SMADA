@@ -4,6 +4,11 @@
 {% block heading %}{{ item.nomor_surat or 'Riwayat surat' }}{% endblock %}
 {% block description %}{{ item.jenis_surat }}{% endblock %}
 {% block actions %}
+  {% if role == 'admin' and has_archive_file %}
+    <a class="admin-btn admin-btn-primary" href="{{ url_for('admin_archive_download', record_id=item.id) }}">
+      <i class="fa-solid fa-download"></i> Unduh dokumen
+    </a>
+  {% endif %}
   {% if role == 'admin' %}<a class="admin-btn admin-btn-secondary" href="{{ url_for('admin_archive') }}">Buka arsip surat</a>{% endif %}
   <a class="admin-btn admin-btn-secondary" href="{{ url_for('admin_history') }}">Kembali ke riwayat</a>
 {% endblock %}
@@ -26,6 +31,11 @@
     {% endif %}
   </dl>
   <p class="tu-support-note">Status dokumen dibuat berarti file berhasil dihasilkan. Pemeriksaan isi, pencetakan, dan pengesahan tetap mengikuti prosedur sekolah. {% if role == 'admin' %}Berkas arsip digital dapat dibuka dari menu Arsip Surat jika tersedia.{% else %}Riwayat ini menampilkan catatan administrasi; akses arsip digital hanya tersedia bagi admin.{% endif %}</p>
-  {% if item.status == 'failed' %}<p class="admin-alert error">Jangan mengambil nomor baru sebelum memeriksa permintaan sebelumnya. Bila formulir masih terbuka, ulangi unduhan pada formulir yang sama; hubungi admin bila tidak dapat dilanjutkan.</p>{% endif %}
+  {% if item.status == 'failed' %}
+    <p class="admin-alert error">
+      Jangan mengambil nomor baru sebelum memeriksa permintaan sebelumnya. Bila formulir masih terbuka, ulangi unduhan pada formulir yang sama; hubungi admin bila tidak dapat dilanjutkan.
+      {% if item.error %}<br><small>Catatan sistem: {{ item.error }}</small>{% endif %}
+    </p>
+  {% endif %}
 </section>
 {% endblock %}

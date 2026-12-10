@@ -5,9 +5,11 @@
 {% block heading %}Template Surat{% endblock %}
 {% block description %}Kelola template tambahan dan periksa template bawaan yang tersedia.{% endblock %}
 {% block actions %}
-  <a class="admin-btn admin-btn-secondary" href="{{ url_for('index', panel='templates') }}">
+  {% if public_portal_url %}
+  <a class="admin-btn admin-btn-secondary" href="{{ public_portal_url ~ '?panel=templates' }}">
     <i class="fa-solid fa-arrow-up-right-from-square"></i> Pratinjau di aplikasi
   </a>
+  {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -114,6 +116,7 @@
                 <strong>{{ item.label }}</strong>
                 <small>{{ item.key }} · {{ item.kategori | upper }} · {{ 'BANYAK PERSONEL' if item.person_mode == 'multiple' else ('TANPA PERSONEL' if item.person_mode == 'none' else 'SATU PERSONEL') }} · {{ item.default_kode }}</small>
                 <p>{{ item.deskripsi }}</p>
+                <p><a class="admin-text-link" href="{{ url_for('admin_template_download', key=item.key) }}"><i class="fa-solid fa-download"></i> Unduh DOCX</a></p>
               </div>
               <form method="post" action="{{ url_for('admin_template_delete', key=item.key) }}">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
@@ -132,6 +135,37 @@
       {% endif %}
     </section>
   </div>
+
+  {% if inactive_templates %}
+  <section class="admin-panel admin-builtin-panel">
+    <div class="admin-panel-heading">
+      <div>
+        <span class="admin-section-kicker">Arsip template</span>
+        <h2>Template dinonaktifkan</h2>
+      </div>
+      <span class="admin-count-badge">{{ inactive_templates | length }}</span>
+    </div>
+    <p class="admin-panel-copy">Template yang dinonaktifkan disembunyikan dari formulir pengguna. Anda dapat mengunduh berkas DOCX-nya atau mengaktifkannya kembali.</p>
+    <div class="admin-template-list">
+      {% for item in inactive_templates %}
+        <article class="admin-template-item">
+          <span class="admin-template-icon"><i class="fa-regular fa-file-word"></i></span>
+          <div class="admin-template-info">
+            <strong>{{ item.label }}</strong>
+            <small>{{ item.key }} · {{ item.kategori | upper }} · Dinonaktifkan {{ item.updated_at_display }}</small>
+            <p>{{ item.deskripsi }}</p>
+            <p><a class="admin-text-link" href="{{ url_for('admin_template_download', key=item.key) }}"><i class="fa-solid fa-download"></i> Unduh DOCX</a></p>
+          </div>
+          <form method="post" action="{{ url_for('admin_template_activate', key=item.key) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <label class="delete-confirm"><input type="checkbox" name="confirm" value="ACTIVATE" required> Konfirmasi</label>
+            <button class="admin-btn admin-btn-secondary" type="submit"><i class="fa-solid fa-rotate-left"></i> Aktifkan kembali</button>
+          </form>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 
   <section class="admin-panel admin-builtin-panel">
     <div class="admin-panel-heading">

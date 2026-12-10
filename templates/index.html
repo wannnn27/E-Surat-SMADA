@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>E-Surat SMADA - Elektronik Persuratan SMAN 2 Wonosari</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='smada.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/fontawesome.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/solid.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/regular.min.css') }}">
@@ -101,10 +102,6 @@
             </span>
             <a class="btn-header-outline btn-admin-access" href="{{ url_for('admin_dashboard') }}">
               <i class="fa-solid fa-screwdriver-wrench"></i> Ruang Kerja TU
-            </a>
-          {% elif auth_enabled %}
-            <a class="btn-header-outline btn-admin-access" href="{{ url_for('login', next='/admin') }}">
-              <i class="fa-solid fa-lock"></i> Login Admin
             </a>
           {% endif %}
           <button type="button" class="btn-header-outline" id="helpBtn">
@@ -224,18 +221,29 @@
                 </span>
               </button>
 
-              <!-- Category Tabs Switcher (Desktop & Mobile Tablet) -->
-              <div class="category-tabs-container" style="margin-bottom: 16px;" role="tablist" aria-label="Kategori personel">
-                <button type="button" class="category-tab active" id="tabGuru" data-kategori="guru" role="tab" aria-selected="true" aria-controls="gridGuru">
-                  <i class="fa-solid fa-chalkboard-user"></i> Guru & Staff
-                </button>
-                <button type="button" class="category-tab" id="tabMurid" data-kategori="murid" role="tab" aria-selected="false" aria-controls="gridMurid">
-                  <i class="fa-solid fa-user-graduate"></i> Siswa / Murid
-                </button>
-                <button type="button" class="category-tab" id="tabUmum" data-kategori="umum" role="tab" aria-selected="false" aria-controls="gridUmum">
-                  <i class="fa-solid fa-building"></i> Umum / Eksternal
-                </button>
+              <!-- Category Tabs Switcher + Quick Filter (Desktop & Mobile Tablet) -->
+              <div class="template-toolbar">
+                <div class="category-tabs-container" role="tablist" aria-label="Kategori personel">
+                  <button type="button" class="category-tab active" id="tabGuru" data-kategori="guru" role="tab" aria-selected="true" aria-controls="gridGuru">
+                    <i class="fa-solid fa-chalkboard-user"></i> Guru &amp; Staff
+                    <span class="tab-count" id="tabCountGuru">{{ jenis_surat.values() | selectattr('kategori', 'equalto', 'guru') | list | length }}</span>
+                  </button>
+                  <button type="button" class="category-tab" id="tabMurid" data-kategori="murid" role="tab" aria-selected="false" aria-controls="gridMurid">
+                    <i class="fa-solid fa-user-graduate"></i> Siswa / Murid
+                    <span class="tab-count" id="tabCountMurid">{{ jenis_surat.values() | selectattr('kategori', 'equalto', 'murid') | list | length }}</span>
+                  </button>
+                  <button type="button" class="category-tab" id="tabUmum" data-kategori="umum" role="tab" aria-selected="false" aria-controls="gridUmum">
+                    <i class="fa-solid fa-building"></i> Umum / Eksternal
+                    <span class="tab-count" id="tabCountUmum">{{ jenis_surat.values() | selectattr('kategori', 'equalto', 'umum') | list | length }}</span>
+                  </button>
+                </div>
+                <div class="template-filter-box">
+                  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                  <label class="sr-only" for="templateFilterInput">Cari jenis surat</label>
+                  <input type="search" id="templateFilterInput" class="form-control" autocomplete="off" maxlength="80" placeholder="Cari jenis surat...">
+                </div>
               </div>
+              <div id="templateFilterEmpty" class="inline-status is-info" role="status" hidden>Tidak ada jenis surat yang cocok pada kategori ini.</div>
 
               <!-- Cards Grid Guru -->
               <div class="surat-card-grid" id="gridGuru" role="tabpanel" aria-labelledby="tabGuru">
@@ -472,6 +480,15 @@
           <dl id="summaryList" class="summary-list"></dl>
         </div>
         <div id="downloadStatus" class="wizard-status" role="status" aria-live="polite" hidden></div>
+        <div id="generatedNumberBanner" class="generated-number-banner" hidden>
+          <div>
+            <small>Nomor surat dialokasikan</small>
+            <strong id="generatedNumberText">-</strong>
+          </div>
+          <button type="button" class="btn-copy-number" id="copyLetterNumberBtn">
+            <i class="fa-regular fa-copy"></i> Salin Nomor
+          </button>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-bottom-cancel" id="modalEditBtn">

@@ -70,6 +70,22 @@ class BackupWorkflowTests(unittest.TestCase):
 
 
 class DatabaseMigrationTests(unittest.TestCase):
+    def test_archive_migration_grants_runtime_access_under_rls(self) -> None:
+        migration_path = (
+            Path(__file__).resolve().parents[1]
+            / "supabase"
+            / "migrations"
+            / "20261123090000_add_letter_archive.sql"
+        )
+        migration = migration_path.read_text(encoding="utf-8").lower()
+
+        self.assertIn(
+            "grant select, insert on table esurat.arsip_surat to esurat_runtime;",
+            migration,
+        )
+        self.assertIn("create policy esurat_runtime_select_archive", migration)
+        self.assertIn("create policy esurat_runtime_insert_archive", migration)
+
     def test_archive_integrity_is_verified_before_download(self) -> None:
         with tempfile.TemporaryDirectory(prefix="esurat-archive-integrity-") as temp_dir:
             database = Path(temp_dir) / "archive.sqlite3"

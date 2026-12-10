@@ -541,6 +541,63 @@ def load_custom_templates(database: Path | str) -> dict[str, dict[str, Any]]:
     return templates
 
 
+def load_inactive_custom_templates(database: Path | str) -> list[dict[str, Any]]:
+    """Muat metadata template kustom yang sedang dinonaktifkan tanpa blob DOCX."""
+
+    postgres = _is_postgres(database)
+    table = _table("custom_templates", postgres)
+    conn = _connect_db(database)
+    try:
+        rows = conn.execute(
+            f"SELECT key, label, description, category, default_code, signer, "
+            f"person_mode, max_people, filename, updated_at, created_by "
+            f"FROM {table} WHERE active = " + ("FALSE" if postgres else "0") + " ORDER BY updated_at DESC, key"
+        ).fetchall()
+    finally:
+        conn.close()
+    return [
+        {
+            "key": str(row["key"]),
+            "label": str(row["label"]),
+            "deskripsi": str(row["description"]),
+            "kategori": str(row["category"]),
+            "default_kode": str(row["default_code"]),
+            "signer": str(row["signer"]),
+            "person_mode": str(row["person_mode"] or "single"),
+            "max_people": row["max_people"],
+            "template": str(row["filename"]),
+            "updated_at": row["updated_at"],
+            "created_by": str(row["created_by"] or ""),
+        }
+        for row in rows
+    ]
+
+
+def load_custom_template_blob(database: Path | str, key: str) -> dict[str, Any] | None:
+    """Ambil nama berkas dan isi DOCX template kustom berdasarkan key."""
+
+    postgres = _is_postgres(database)
+    table = _table("custom_templates", postgres)
+    conn = _connect_db(database)
+    try:
+        row = conn.execute(
+            _sql(
+                f"SELECT key, filename, content FROM {table} WHERE key = ?",
+                postgres,
+            ),
+            (key,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    return {
+        "key": str(row["key"]),
+        "filename": str(row["filename"]),
+        "content": bytes(row["content"]),
+    }
+
+
 def custom_templates_fingerprint(templates: Mapping[str, Mapping[str, Any]]) -> str:
     """Fingerprint metadata katalog tanpa menyertakan blob DOCX."""
 
@@ -657,7 +714,7 @@ def save_custom_template(database: Path | str, template: Mapping[str, Any]) -> N
         conn.close()
 
 
-def delete_custom_template(database: Path | str, key: str) -> bool:
+def _set_custom_template_active(database: Path | str, key: str, *, active: bool) -> bool:
     actor_role = _current_actor()[1]
     if actor_role != "admin":
         raise RequestValidationError("Akses admin diperlukan", {"role": "admin diperlukan"}, 403)
@@ -666,22 +723,36 @@ def delete_custom_template(database: Path | str, key: str) -> bool:
     conn = _connect_db(database)
     try:
         _begin_write(conn, postgres)
-        # Keep the source template for administrative traceability while hiding
-        # it from the catalogue. This is not a versioned document archive.
-        active = "TRUE" if postgres else "1"
-        inactive = "FALSE" if postgres else "0"
+        target_state = ("TRUE" if postgres else "1") if active else ("FALSE" if postgres else "0")
+        previous_state = ("FALSE" if postgres else "0") if active else ("TRUE" if postgres else "1")
         cursor = conn.execute(
-            _sql(f"UPDATE {table} SET active = {inactive}, updated_at = ? WHERE key = ? AND active = {active}", postgres),
+            _sql(
+                f"UPDATE {table} SET active = {target_state}, updated_at = ? "
+                f"WHERE key = ? AND active = {previous_state}",
+                postgres,
+            ),
             (_now().isoformat(timespec="seconds"), key),
         )
-        deleted = cursor.rowcount > 0
+        changed = cursor.rowcount > 0
         conn.commit()
-        return deleted
+        return changed
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
+
+
+def delete_custom_template(database: Path | str, key: str) -> bool:
+    """Nonaktifkan template kustom sambil mempertahankan berkas sumber untuk audit."""
+
+    return _set_custom_template_active(database, key, active=False)
+
+
+def activate_custom_template(database: Path | str, key: str) -> bool:
+    """Aktifkan kembali template kustom yang sebelumnya dinonaktifkan."""
+
+    return _set_custom_template_active(database, key, active=True)
 
 
 def _payload_hash(normalized: Mapping[str, Any]) -> str:
