@@ -1755,10 +1755,8 @@
 
     byId('changeTemplateBtn').addEventListener('click', () => setWizardStep(1));
     byId('changePersonBtn').addEventListener('click', () => setWizardStep(2));
-    ['sidebarResetBtn', 'bottomResetBtn', 'mobileResetBtn'].forEach((id) => {
-      const button = byId(id);
-      if (button) button.addEventListener('click', requestReset);
-    });
+    const resetButton = byId('bottomResetBtn');
+    if (resetButton) resetButton.addEventListener('click', requestReset);
 
     document.querySelectorAll('[data-nav-action]').forEach((button) => {
       button.addEventListener('click', () => {

@@ -10,7 +10,6 @@ from flask import Blueprint, current_app, jsonify, redirect, render_template, re
 from werkzeug.utils import secure_filename
 
 from backend.config import DATE_RE, MAX_QUERY_LENGTH, MAX_TEMPLATE_BYTES, TEMPLATE_KEY_RE
-from backend.database import _is_postgres
 from backend.errors import RequestValidationError
 from backend.registry import JENIS_SURAT
 from backend.repositories.archive_repository import document_response, load_document
@@ -67,17 +66,6 @@ def _admin_shell_context(active_page: str) -> dict[str, Any]:
         "username": session.get("username", "admin"),
         "role": session.get("role", "admin"),
         "public_portal_url": public_portal_url(),
-        "account_count": len(current_app.extensions["auth_users"]),
-        "database_label": (
-            "PostgreSQL / Supabase"
-            if _is_postgres(current_app.config["DATABASE"])
-            else "SQLite lokal"
-        ),
-        "auth_source": (
-            "File akun privat"
-            if current_app.config.get("AUTH_USERS_FILE")
-            else "Environment deployment"
-        ),
         "builtin_template_count": len(JENIS_SURAT),
         "custom_template_count": custom_count,
         "total_template_count": len(registry),

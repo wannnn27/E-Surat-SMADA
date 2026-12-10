@@ -846,7 +846,8 @@ class AuthenticationTests(unittest.TestCase):
         dashboard_html = dashboard.get_data(as_text=True)
         self.assertIn("Dashboard Admin", dashboard_html)
         self.assertIn("Ringkasan operasional", dashboard_html)
-        self.assertIn("Status sistem", dashboard_html)
+        self.assertIn("Selamat datang", dashboard_html)
+        self.assertNotIn("Status sistem", dashboard_html)
         self.assertIn("static/session.js", dashboard_html)
 
         templates_page = self.client.get("/admin/templates")

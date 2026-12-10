@@ -15,98 +15,94 @@
 <body>
 
   <div class="app-container">
-    <aside class="app-sidebar">
-      <div class="sidebar-top">
-        <div class="sidebar-brand">
-          <div class="sidebar-brand-group">
-            <img src="{{ url_for('static', filename='smada.png') }}" alt="Logo SMADA" class="sidebar-logo-img">
-            <div class="sidebar-brand-name">SIPENA</div>
-          </div>
-          <div class="mobile-header-controls">
-            {% if role in ['admin', 'operator'] %}
-              <span class="mobile-account-label" title="Akun aktif">{{ username }}</span>
-            {% endif %}
-            <button type="button" class="reset-link-btn mobile-reset-btn" id="mobileResetBtn" title="Reset Form">
-              <i class="fa-solid fa-arrow-rotate-left"></i> Reset
-            </button>
-            {% if role in ['admin', 'operator'] %}
-              <form class="logout-form" method="post" action="{{ url_for('auth.logout') }}">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="reset-link-btn mobile-reset-btn" title="Keluar dari akun {{ username }}">
-                  <i class="fa-solid fa-right-from-bracket"></i> Keluar
-                </button>
-              </form>
-            {% endif %}
-          </div>
-        </div>
-
-        <nav class="sidebar-nav" aria-label="Navigasi utama">
-          <button type="button" class="nav-item active" data-nav-action="home" aria-current="page">
-            <i class="fa-solid fa-file-invoice"></i> Buat Surat
-          </button>
-          {% if role in ['admin', 'operator'] %}
-            <a class="nav-item" href="{{ url_for('admin.history') }}" target="_blank" rel="noopener">
-              <i class="fa-solid fa-clock-rotate-left"></i> Riwayat Surat<span class="sr-only"> (tab baru)</span>
-            </a>
-            <a class="nav-item" href="{{ url_for('admin.dashboard') }}">
-              <i class="fa-solid fa-screwdriver-wrench"></i> Ruang Kerja TU
-            </a>
-          {% endif %}
-        </nav>
-      </div>
-
-      <div class="sidebar-bottom">
-        <button type="button" class="reset-link-btn" id="sidebarResetBtn">
-          <i class="fa-solid fa-arrow-rotate-left"></i> Reset Form
-        </button>
-        {% if role in ['admin', 'operator'] %}
-          <form class="logout-form" method="post" action="{{ url_for('auth.logout') }}">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="reset-link-btn" title="Keluar dari akun {{ username }}">
-              <i class="fa-solid fa-right-from-bracket"></i> Keluar
-            </button>
-          </form>
-        {% endif %}
-      </div>
-    </aside>
-
     <main class="app-main">
-      <header class="workspace-topbar" aria-label="Bilah akses aplikasi">
-        <div class="workspace-topbar-copy">
-          <span class="workspace-topbar-icon" aria-hidden="true">
-            <i class="fa-solid fa-building-columns"></i>
+      <header class="workspace-topbar" aria-label="Navigasi aplikasi">
+        <a class="workspace-brand" href="{{ url_for('public.index') }}" aria-label="SIPENA, halaman utama">
+          <span class="workspace-brand-logo">
+            <img src="{{ url_for('static', filename='smada.png') }}" alt="Logo SMADA">
           </span>
-          <span>
-            <strong>Portal Persuratan</strong>
+          <span class="workspace-brand-text">
+            <strong>SIPENA</strong>
             <small>SMAN 2 Wonosari</small>
           </span>
-        </div>
+        </a>
+
+        {% if role in ['admin', 'operator'] %}
+        <nav class="workspace-nav" aria-label="Navigasi utama">
+          <button type="button" class="workspace-nav-item active" data-nav-action="home" aria-current="page">
+            <i class="fa-solid fa-file-invoice"></i> Buat Surat
+          </button>
+          <a class="workspace-nav-item" href="{{ url_for('admin.history') }}" target="_blank" rel="noopener">
+            <i class="fa-solid fa-clock-rotate-left"></i> Riwayat Surat<span class="sr-only"> (tab baru)</span>
+          </a>
+          <a class="workspace-nav-item" href="{{ url_for('admin.dashboard') }}">
+            <i class="fa-solid fa-screwdriver-wrench"></i> Ruang Kerja TU
+          </a>
+        </nav>
+        {% endif %}
+
         <div class="workspace-topbar-actions">
           {% if role in ['admin', 'operator'] %}
             <span class="current-account-badge" title="Akun dan role aktif">
-              <i class="fa-solid fa-user-shield"></i> {{ username }} · {{ role | upper }}
+              <i class="fa-solid fa-user-shield"></i>
+              <span class="current-account-name">{{ username }}</span>
+              <span class="current-account-role">{{ role | upper }}</span>
             </span>
-            <a class="btn-header-outline btn-admin-access" href="{{ url_for('admin.dashboard') }}">
-              <i class="fa-solid fa-screwdriver-wrench"></i> Ruang Kerja TU
-            </a>
+            <form class="logout-form" method="post" action="{{ url_for('auth.logout') }}">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn-header-outline btn-header-logout" title="Keluar dari akun {{ username }}">
+                <i class="fa-solid fa-right-from-bracket"></i><span class="btn-label">Keluar</span>
+              </button>
+            </form>
           {% endif %}
           <button type="button" class="btn-header-outline" id="helpBtn">
-            <i class="fa-solid fa-circle-question"></i> Bantuan &amp; Panduan
+            <i class="fa-solid fa-circle-question"></i><span class="btn-label">Bantuan</span>
           </button>
         </div>
       </header>
 
       <div class="dashboard-wrapper">
 
-        <div class="dashboard-top-header">
-          <div class="dashboard-title-group">
-            <div class="title-icon-box"><i class="fa-solid fa-file-signature"></i></div>
-            <div>
-              <h2>SIPENA</h2>
-              <p class="dashboard-subtitle">Sistem Informasi Persuratan Resmi SMAN 2 Wonosari (Izin, Cuti, Sakit, Penugasan, Dispensasi)</p>
+        <section class="public-hero" aria-labelledby="publicHeroTitle">
+          <div class="public-hero-copy">
+            <span class="public-hero-badge">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Portal persuratan digital
+            </span>
+            <h1 id="publicHeroTitle">Buat surat resmi sekolah lebih cepat dan rapi.</h1>
+            <p>Pilih template resmi SMAN 2 Wonosari, lengkapi data, lalu unduh dokumen Word atau PDF dalam satu alur yang terarah.</p>
+            <div class="public-hero-stats" aria-label="Ringkasan layanan">
+              <div>
+                <strong>{{ jenis_surat | length }}</strong>
+                <span>Template surat</span>
+              </div>
+              <div>
+                <strong>3</strong>
+                <span>Kategori layanan</span>
+              </div>
+              <div>
+                <strong>2</strong>
+                <span>Format unduhan</span>
+              </div>
             </div>
           </div>
-        </div>
+          <div class="public-hero-art" aria-hidden="true">
+            <div class="hero-doc-card">
+              <div class="hero-doc-top">
+                <span class="hero-doc-icon"><i class="fa-solid fa-file-lines"></i></span>
+                <span class="hero-doc-lines"><i></i><i></i><i></i></span>
+              </div>
+              <span class="hero-doc-title"></span>
+              <span class="hero-doc-row"></span>
+              <span class="hero-doc-row short"></span>
+              <div class="hero-doc-footer">
+                <span class="hero-doc-stamp"><i class="fa-solid fa-check"></i></span>
+                <span class="hero-doc-badge">Siap unduh</span>
+              </div>
+            </div>
+            <span class="hero-float hero-float-word"><i class="fa-solid fa-file-word"></i> DOCX</span>
+            <span class="hero-float hero-float-pdf"><i class="fa-solid fa-file-pdf"></i> PDF</span>
+          </div>
+        </section>
 
         <div class="circle-stepper" aria-label="Tahapan pembuatan surat">
           <button type="button" class="stepper-circle-item active" id="stepIndicator1" data-step="1" aria-current="step" aria-label="Langkah 1, Jenis Surat">

@@ -3,9 +3,26 @@
 {% block title %}{{ 'Dashboard Admin' if role == 'admin' else 'Dashboard TU' }}{% endblock %}
 {% block eyebrow %}Ringkasan operasional{% endblock %}
 {% block heading %}{{ 'Dashboard Admin' if role == 'admin' else 'Dashboard TU' }}{% endblock %}
-{% block description %}Pantau surat, data master, dan kesiapan sistem pada {{ today_label }}.{% endblock %}
+{% block description %}Pantau aktivitas surat, data master, dan alur kerja Tata Usaha pada {{ today_label }}.{% endblock %}
 
 {% block content %}
+  <section class="admin-welcome" aria-label="Ringkasan ruang kerja">
+    <div class="admin-welcome-copy">
+      <span class="admin-welcome-kicker"><i class="fa-solid fa-calendar-day"></i> {{ today_label }}</span>
+      <h2>Selamat datang, {{ username }}</h2>
+      <p>Pantau aktivitas persuratan, kelola data master, dan siapkan dokumen resmi sekolah dalam satu ruang kerja yang terarah.</p>
+      <div class="admin-welcome-chips">
+        <span><i class="fa-solid fa-envelope-open-text"></i> {{ overview.month_total }} surat bulan ini</span>
+        <span><i class="fa-solid fa-layer-group"></i> {{ total_template_count }} template aktif</span>
+        <span><i class="fa-solid fa-user-shield"></i> {{ role | upper }}</span>
+      </div>
+    </div>
+    <div class="admin-welcome-art" aria-hidden="true">
+      <span class="admin-welcome-ring"></span>
+      <span class="admin-welcome-icon"><i class="fa-solid fa-file-signature"></i></span>
+    </div>
+  </section>
+
   <section class="admin-metric-grid" aria-label="Ringkasan surat">
     <article class="admin-metric-card metric-primary">
       <span class="admin-metric-icon"><i class="fa-solid fa-envelope-open-text"></i></span>
@@ -147,22 +164,6 @@
         </div>
       </section>
 
-      <section class="admin-panel">
-        <div class="admin-panel-heading compact">
-          <div>
-            <span class="admin-section-kicker">Kesiapan</span>
-            <h2>Status sistem</h2>
-          </div>
-          <span class="admin-live-badge"><i></i> Siap digunakan</span>
-        </div>
-        <dl class="admin-system-list">
-          <div><dt>Database</dt><dd>{{ database_label }}</dd></div>
-          <div><dt>Autentikasi</dt><dd>{{ auth_source }}</dd></div>
-          <div><dt>Akun aktif</dt><dd>{{ account_count }} staf</dd></div>
-          <div><dt>Akses pengguna</dt><dd>{{ 'Wajib login' if login_required else 'Akses tanpa login aktif' }}</dd></div>
-          <div><dt>Template</dt><dd>{{ builtin_template_count }} bawaan + {{ custom_template_count }} tambahan</dd></div>
-        </dl>
-      </section>
     </aside>
   </div>
 
