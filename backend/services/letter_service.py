@@ -39,7 +39,7 @@ def _common_fields(
     ``default_kode`` jenis surat.
     """
 
-    fields = [
+    fields: list[dict[str, Any]] = [
         {
             "name": "tanggal_surat",
             "label": "Tanggal Surat",
