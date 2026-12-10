@@ -63,7 +63,8 @@ class PublicWorkflowTests(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
-        self.assertIn('data-nav-action="home"', page)
+        self.assertIn('class="workspace-brand" href="/" aria-label="SIPENA, halaman utama"', page)
+        self.assertNotIn('class="workspace-nav"', page)
         self.assertIn('id="stepPanel1"', page)
         for action in ("guru", "murid", "templates", "arsip"):
             self.assertNotIn(f'data-nav-action="{action}"', page)
@@ -79,6 +80,11 @@ class PublicWorkflowTests(unittest.TestCase):
         self.assertEqual(admin_login.status_code, 200)
         self.assertIn("SIPENA", admin_login.get_data(as_text=True))
         self.assertNotIn("E-Surat SMADA", admin_login.get_data(as_text=True))
+
+        self.login()
+        staff_page = self.client.get("/").get_data(as_text=True)
+        self.assertIn('data-nav-action="home"', staff_page)
+        self.assertIn('href="/admin/history"', staff_page)
 
     def test_anonymous_user_cannot_access_admin_actions(self):
         for path in ("/admin", "/admin/history", "/admin/history/1", "/admin/master-data", "/admin/templates"):
