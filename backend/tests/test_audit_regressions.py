@@ -7,6 +7,7 @@ import io
 import json
 import sqlite3
 import shutil
+import subprocess
 import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -272,4 +273,55 @@ class AuditRegressionTests(unittest.TestCase):
         self.assertIsNotNone(row)
         self.assertEqual(row[0], 0)
         self.assertGreater(row[1], 0)
+
+
+class RepositoryMetadataTests(unittest.TestCase):
+    def test_tracked_submodules_are_defined_in_gitmodules(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        index = subprocess.run(
+            ["git", "-C", str(repository_root), "ls-files", "--stage"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        gitlinks = [
+            line.split("\t", 1)[1]
+            for line in index.stdout.splitlines()
+            if line.split("\t", 1)[0].split()[0] == "160000"
+        ]
+
+        modules = {}
+        gitmodules = repository_root / ".gitmodules"
+        if gitmodules.exists():
+            config = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(repository_root),
+                    "config",
+                    "--file",
+                    str(gitmodules),
+                    "--get-regexp",
+                    r"^submodule\..*\.(path|url)$",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            for line in config.stdout.splitlines():
+                key, value = line.split(maxsplit=1)
+                module, attribute = key.rsplit(".", 1)
+                modules.setdefault(module, {})[attribute] = value
+
+        configured_paths = {
+            module["path"]
+            for module in modules.values()
+            if module.get("path") and module.get("url")
+        }
+        unmapped = sorted(set(gitlinks) - configured_paths)
+        self.assertEqual(
+            unmapped,
+            [],
+            f"Tracked submodules require matching path and URL in .gitmodules: {unmapped}",
+        )
 
