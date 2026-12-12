@@ -193,6 +193,32 @@ class AuditRegressionTests(unittest.TestCase):
         marker = html.index("Aktivitas bulan ini")
         self.assertIn("<strong>1</strong>", html[marker:marker + 180])
 
+    def test_dashboard_activity_series_buckets_by_wib_day_and_window(self):
+        from backend.repositories.history_repository import load_admin_overview
+
+        self.login()
+        for _ in range(2):
+            self.assertEqual(self.generate().status_code, 200)
+        with closing(sqlite3.connect(self.database)) as conn:
+            conn.execute(
+                "UPDATE riwayat_surat SET created_at = ?, status = 'cancelled' WHERE id = 1",
+                ("2026-08-22T18:30:00+00:00",),
+            )
+            conn.execute(
+                "UPDATE riwayat_surat SET created_at = ? WHERE id = 2",
+                ("2026-07-24T23:59:00+07:00",),
+            )
+            conn.commit()
+        with self.app.app_context():
+            overview = load_admin_overview()
+        self.assertEqual(len(overview["activity"]), overview["activity_window_days"])
+        self.assertEqual(overview["activity"][0]["date"], "2026-07-25")
+        self.assertEqual(overview["activity"][-1]["date"], "2026-08-23")
+        self.assertEqual(overview["activity"][-1]["cancelled"], 1)
+        self.assertEqual(overview["activity_generated"], 0)
+        self.assertEqual(overview["activity_cancelled"], 1)
+        self.assertEqual(overview["activity_max"], 1)
+
     def test_csv_neutralizes_whitespace_prefixed_formulas(self):
         self.login()
         self.assertEqual(self.generate().status_code, 200)

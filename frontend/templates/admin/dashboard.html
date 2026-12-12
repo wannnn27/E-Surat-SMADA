@@ -1,84 +1,230 @@
 {% extends "admin/base.html" %}
 
 {% block title %}{{ 'Dashboard Admin' if role == 'admin' else 'Dashboard TU' }}{% endblock %}
+{% block body_class %} dash-mode{% endblock %}
 {% block eyebrow %}Ringkasan operasional{% endblock %}
 {% block heading %}{{ 'Dashboard Admin' if role == 'admin' else 'Dashboard TU' }}{% endblock %}
-{% block description %}Pantau aktivitas surat, data master, dan alur kerja Tata Usaha pada {{ today_label }}.{% endblock %}
+{% block description %}Selamat datang, {{ username }}. Pantau aktivitas persuratan dan alur kerja Tata Usaha pada {{ today_label }}.{% endblock %}
+
+{% block actions %}
+  <span class="dash-period"><i class="fa-regular fa-calendar"></i>{{ today_label }}</span>
+  {% if public_portal_url %}
+  <a class="admin-btn admin-btn-primary" href="{{ public_portal_url }}">
+    <i class="fa-solid fa-plus"></i> Buat surat
+  </a>
+  {% endif %}
+{% endblock %}
 
 {% block content %}
-  <section class="admin-welcome" aria-label="Ringkasan ruang kerja">
-    <div class="admin-welcome-copy">
-      <span class="admin-welcome-kicker"><i class="fa-solid fa-calendar-day"></i> {{ today_label }}</span>
-      <h2>Selamat datang, {{ username }}</h2>
-      <p>Pantau aktivitas persuratan, kelola data master, dan siapkan dokumen resmi sekolah dalam satu ruang kerja yang terarah.</p>
-      <div class="admin-welcome-chips">
-        <span><i class="fa-solid fa-envelope-open-text"></i> {{ overview.month_total }} surat bulan ini</span>
-        <span><i class="fa-solid fa-layer-group"></i> {{ total_template_count }} template aktif</span>
-        <span><i class="fa-solid fa-user-shield"></i> {{ role | upper }}</span>
+{% set cancel_rate = (overview.status.cancelled * 100 / overview.total) | round(1) if overview.total else 0 %}
+<div class="dash">
+  <section class="dash-stats" aria-label="Ringkasan surat">
+    <article class="dash-stat">
+      <div class="dash-stat-head">
+        <span class="dash-stat-icon blue"><i class="fa-solid fa-envelope-open-text"></i></span>
+        <span class="dash-stat-label">Aktivitas bulan ini</span>
       </div>
-    </div>
-    <div class="admin-welcome-art" aria-hidden="true">
-      <span class="admin-welcome-ring"></span>
-      <span class="admin-welcome-icon"><i class="fa-solid fa-file-signature"></i></span>
-    </div>
-  </section>
-
-  <section class="admin-metric-grid" aria-label="Ringkasan surat">
-    <article class="admin-metric-card metric-primary">
-      <span class="admin-metric-icon"><i class="fa-solid fa-envelope-open-text"></i></span>
-      <div>
-        <span class="admin-metric-label">Total surat</span>
-        <strong>{{ overview.total }}</strong>
-        <small>{{ overview.status.generated }} dokumen berhasil dibuat</small>
-      </div>
-    </article>
-    <article class="admin-metric-card metric-success">
-      <span class="admin-metric-icon"><i class="fa-solid fa-circle-check"></i></span>
-      <div>
-        <span class="admin-metric-label">Aktivitas bulan ini</span>
+      <div class="dash-stat-value">
         <strong>{{ overview.month_total }}</strong>
-        <small>Semua status pada bulan berjalan</small>
+        {% if overview.month_delta is not none %}
+          <span class="dash-delta {{ 'up' if overview.month_delta >= 0 else 'down' }}">
+            <i class="fa-solid {{ 'fa-arrow-trend-up' if overview.month_delta >= 0 else 'fa-arrow-trend-down' }}"></i>{{ overview.month_delta }}%
+          </span>
+        {% else %}
+          <span class="dash-delta neutral">Bulan berjalan</span>
+        {% endif %}
       </div>
+      <p class="dash-stat-note">Bulan lalu {{ overview.previous_month_total }} surat</p>
     </article>
-    <article class="admin-metric-card metric-danger">
-      <span class="admin-metric-icon"><i class="fa-solid fa-ban"></i></span>
-      <div>
-        <span class="admin-metric-label">Dibatalkan</span>
+
+    <article class="dash-stat">
+      <div class="dash-stat-head">
+        <span class="dash-stat-icon blue"><i class="fa-solid fa-layer-group"></i></span>
+        <span class="dash-stat-label">Total surat</span>
+      </div>
+      <div class="dash-stat-value">
+        <strong>{{ overview.total }}</strong>
+        <span class="dash-delta neutral">Sepanjang waktu</span>
+      </div>
+      <p class="dash-stat-note">Seluruh riwayat persuratan</p>
+    </article>
+
+    <article class="dash-stat">
+      <div class="dash-stat-head">
+        <span class="dash-stat-icon emerald"><i class="fa-solid fa-circle-check"></i></span>
+        <span class="dash-stat-label">Dokumen dibuat</span>
+      </div>
+      <div class="dash-stat-value">
+        <strong>{{ overview.status.generated }}</strong>
+        <span class="dash-delta up"><i class="fa-solid fa-arrow-trend-up"></i>{{ overview.success_rate }}%</span>
+      </div>
+      <p class="dash-stat-note">Surat berhasil diterbitkan</p>
+    </article>
+
+    <article class="dash-stat">
+      <div class="dash-stat-head">
+        <span class="dash-stat-icon crimson"><i class="fa-solid fa-ban"></i></span>
+        <span class="dash-stat-label">Dibatalkan</span>
+      </div>
+      <div class="dash-stat-value">
         <strong>{{ overview.status.cancelled }}</strong>
-        <small>Nomor tetap tersimpan</small>
+        <span class="dash-delta neutral">{{ cancel_rate }}% dari total</span>
       </div>
+      <p class="dash-stat-note">Nomor surat tetap tersimpan</p>
     </article>
-    <article class="admin-metric-card metric-warning">
-      <span class="admin-metric-icon"><i class="fa-solid fa-triangle-exclamation"></i></span>
-      <div>
-        <span class="admin-metric-label">Perlu perhatian</span>
-        <strong>{{ overview.needs_attention }}</strong>
-        <small>
-          <a class="admin-text-link" href="{{ url_for('admin.history', status='failed') }}">{{ overview.status.failed }} gagal</a>
-          ·
-          <a class="admin-text-link" href="{{ url_for('admin.history', status='rendering') }}">{{ overview.status.rendering }} diproses</a>
-        </small>
+
+    <article class="dash-stat">
+      <div class="dash-stat-head">
+        <span class="dash-stat-icon amber"><i class="fa-solid fa-triangle-exclamation"></i></span>
+        <span class="dash-stat-label">Perlu perhatian</span>
       </div>
+      <div class="dash-stat-value">
+        <strong>{{ overview.needs_attention }}</strong>
+        <span class="dash-delta {{ 'down' if overview.needs_attention else 'up' }}">{{ 'Prioritas' if overview.needs_attention else 'Aman' }}</span>
+      </div>
+      <p class="dash-stat-note">
+        <a class="dash-inline-link" href="{{ url_for('admin.history', status='failed') }}">{{ overview.status.failed }} gagal</a>
+        ·
+        <a class="dash-inline-link" href="{{ url_for('admin.history', status='rendering') }}">{{ overview.status.rendering }} diproses</a>
+      </p>
     </article>
   </section>
 
-  <div class="admin-dashboard-grid">
-    <section class="admin-panel">
-      <div class="admin-panel-heading">
+  <div class="dash-grid-main">
+    <section class="dash-panel dash-chart-panel">
+      <header class="dash-panel-head">
         <div>
-          <span class="admin-section-kicker">Aktivitas</span>
-          <h2>Surat terbaru</h2>
+          <h2>Aktivitas surat</h2>
+          <p>{{ overview.activity_window_days }} hari terakhir</p>
         </div>
-        <a class="admin-text-link" href="{{ url_for('admin.history') }}">Lihat semua <i class="fa-solid fa-arrow-right"></i></a>
+        <a class="dash-link" href="{{ url_for('admin.history') }}">Lihat semua <i class="fa-solid fa-arrow-right"></i></a>
+      </header>
+
+      <div class="dash-legend-cards">
+        <div class="dash-legend-card">
+          <span class="dash-legend-icon blue"><i class="fa-solid fa-envelope-circle-check"></i></span>
+          <span class="dash-legend-copy">
+            <small>Dibuat</small>
+            <strong>{{ overview.activity_generated }}</strong>
+          </span>
+          <span class="dash-delta up">30 hari</span>
+        </div>
+        <div class="dash-legend-card">
+          <span class="dash-legend-icon soft"><i class="fa-solid fa-ban"></i></span>
+          <span class="dash-legend-copy">
+            <small>Dibatalkan</small>
+            <strong>{{ overview.activity_cancelled }}</strong>
+          </span>
+          <span class="dash-delta neutral">30 hari</span>
+        </div>
       </div>
+
+      <div class="dash-chart">
+        <div class="dash-chart-y" aria-hidden="true">
+          <span>{{ overview.activity_max }}</span>
+          <span>{{ (overview.activity_max * 2 / 3) | round(0) | int }}</span>
+          <span>{{ (overview.activity_max / 3) | round(0) | int }}</span>
+          <span>0</span>
+        </div>
+        <div class="dash-chart-plot" role="img" aria-label="Grafik surat dibuat dan dibatalkan selama {{ overview.activity_window_days }} hari terakhir">
+          {% for day in overview.activity %}
+            <div class="dash-bar-group" title="{{ day.full_label }}: {{ day.generated }} dibuat, {{ day.cancelled }} dibatalkan">
+              <div class="dash-bar-stack">
+                {% if day.generated %}
+                  <span class="dash-bar generated" style="height: {{ (day.generated * 100 / overview.activity_max) | round(1) }}%"></span>
+                {% endif %}
+                {% if day.cancelled %}
+                  <span class="dash-bar cancelled" style="height: {{ (day.cancelled * 100 / overview.activity_max) | round(1) }}%"></span>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="dash-chart-x" style="grid-template-columns: repeat({{ overview.activity_window_days }}, minmax(0, 1fr))" aria-hidden="true">
+        {% for day in overview.activity %}
+          <span>{% if loop.index0 % 5 == 0 %}{{ day.label }}{% endif %}</span>
+        {% endfor %}
+      </div>
+
+      <footer class="dash-chart-foot">
+        <span class="dash-dot generated"></span> Dibuat
+        <span class="dash-dot cancelled"></span> Dibatalkan
+      </footer>
+    </section>
+
+    <aside class="dash-panel dash-perf-panel">
+      <header class="dash-panel-head">
+        <div>
+          <h2>Kinerja</h2>
+          <p>Tingkat keberhasilan surat</p>
+        </div>
+        <a class="dash-link" href="{{ url_for('admin.history', status='generated') }}">Rincian <i class="fa-solid fa-arrow-right"></i></a>
+      </header>
+
+      <div class="dash-gauge-wrap">
+        <div class="dash-gauge" style="--rate: {{ overview.success_rate }}"></div>
+        <div class="dash-gauge-label">
+          <strong>{{ overview.success_rate }}%</strong>
+          <span>Berhasil</span>
+        </div>
+      </div>
+
+      <ul class="dash-check-list">
+        <li>
+          <span class="dash-check-dot blue"></span>
+          <span>Surat berhasil dibuat</span>
+          <strong>{{ overview.status.generated }}</strong>
+        </li>
+        <li>
+          <span class="dash-check-dot light"></span>
+          <span>Surat dibatalkan</span>
+          <strong>{{ overview.status.cancelled }}</strong>
+        </li>
+        <li>
+          <span class="dash-check-dot amber"></span>
+          <span>Gagal atau diproses</span>
+          <strong>{{ overview.needs_attention }}</strong>
+        </li>
+      </ul>
+
+      <div class="dash-master-strip">
+        <a href="{{ url_for('admin.master_data', kind='guru') }}">
+          <i class="fa-solid fa-users"></i>
+          <strong>{{ master_stats.guru }}</strong>
+          <small>Guru &amp; staf</small>
+        </a>
+        <a href="{{ url_for('admin.master_data', kind='murid') }}">
+          <i class="fa-solid fa-user-graduate"></i>
+          <strong>{{ master_stats.murid }}</strong>
+          <small>Siswa aktif</small>
+        </a>
+        <a href="{{ url_for('admin.master_data', kind='kode_arsip') }}">
+          <i class="fa-solid fa-bookmark"></i>
+          <strong>{{ master_stats.kode_arsip }}</strong>
+          <small>Kode arsip</small>
+        </a>
+      </div>
+    </aside>
+  </div>
+
+  <div class="dash-grid-bottom">
+    <section class="dash-panel">
+      <header class="dash-panel-head">
+        <div>
+          <h2>Surat terbaru</h2>
+          <p>Delapan dokumen terakhir</p>
+        </div>
+        <a class="dash-link" href="{{ url_for('admin.history') }}">Lihat semua <i class="fa-solid fa-arrow-right"></i></a>
+      </header>
 
       {% if overview.recent %}
-        <div class="admin-table-wrap">
-          <table class="admin-table">
+        <div class="dash-table-wrap">
+          <table class="dash-table">
             <thead>
               <tr>
-                <th>Surat</th>
                 <th>Pemohon</th>
+                <th>Surat</th>
                 <th>Waktu</th>
                 <th>Status</th>
               </tr>
@@ -87,14 +233,19 @@
               {% for item in overview.recent %}
                 <tr>
                   <td>
-                    <a class="admin-text-link" href="{{ url_for('admin.history_detail', record_id=item.id) }}"><strong>{{ item.nomor_surat or '-' }}</strong></a>
-                    <small>{{ item.jenis_surat or 'Jenis surat tidak tercatat' }}</small>
+                    <span class="dash-person">
+                      <span class="dash-avatar">{{ (item.nama_pemohon or '?')[:1] | upper }}</span>
+                      <span class="dash-person-copy">
+                        <strong>{{ item.nama_pemohon or '-' }}</strong>
+                        <small>{{ item.kategori | upper }} · {{ item.created_by or 'data lama' }}</small>
+                      </span>
+                    </span>
                   </td>
                   <td>
-                    <span>{{ item.nama_pemohon or '-' }}</span>
-                    <small>{{ item.kategori | upper }} · {{ item.created_by or 'data lama' }}</small>
+                    <a class="dash-link" href="{{ url_for('admin.history_detail', record_id=item.id) }}">{{ item.nomor_surat or '-' }}</a>
+                    <small>{{ item.jenis_surat or 'Jenis surat tidak tercatat' }}</small>
                   </td>
-                  <td class="admin-table-muted">{{ item.created_at_display }}</td>
+                  <td class="dash-muted">{{ item.created_at_display[:10] }}</td>
                   <td>
                     {% if item.status == 'generated' %}
                       <span class="admin-status status-success">Dokumen dibuat</span>
@@ -123,75 +274,72 @@
       {% endif %}
     </section>
 
-    <aside class="admin-dashboard-side">
-      <section class="admin-panel">
-        <div class="admin-panel-heading compact">
-          <div>
-            <span class="admin-section-kicker">Akses cepat</span>
-            <h2>Tindakan TU</h2>
-          </div>
+    <aside class="dash-panel dash-tasks-panel">
+      <header class="dash-panel-head">
+        <div>
+          <h2>Tindakan cepat</h2>
+          <p>Alur kerja Tata Usaha</p>
         </div>
-        <div class="admin-quick-actions">
-          {% if public_portal_url %}
-          <a href="{{ public_portal_url }}">
-            <span class="quick-action-icon quick-blue"><i class="fa-solid fa-file-circle-plus"></i></span>
-            <span><strong>Buat surat baru</strong><small>{{ 'Nomor otomatis atau manual' if role == 'admin' else 'Nomor otomatis' }}</small></span>
-            <i class="fa-solid fa-chevron-right"></i>
-          </a>
-          {% endif %}
-          <a href="{{ url_for('admin.history') }}">
-            <span class="quick-action-icon quick-purple"><i class="fa-solid fa-clock-rotate-left"></i></span>
-            <span><strong>Periksa riwayat</strong><small>{{ 'Cari, ekspor, atau batalkan' if role == 'admin' else 'Cari dan ekspor rekap' }}</small></span>
-            <i class="fa-solid fa-chevron-right"></i>
-          </a>
-          {% if role == 'admin' %}
-          <a href="{{ url_for('admin.archive') }}">
-            <span class="quick-action-icon quick-blue"><i class="fa-solid fa-box-archive"></i></span>
-            <span><strong>Arsip surat digital</strong><small>Unduh salinan DOCX/PDF resmi</small></span>
-            <i class="fa-solid fa-chevron-right"></i>
-          </a>
-          <a href="{{ url_for('admin.templates') }}">
-            <span class="quick-action-icon quick-green"><i class="fa-solid fa-file-word"></i></span>
-            <span><strong>Kelola template</strong><small>{{ total_template_count }} template aktif</small></span>
-            <i class="fa-solid fa-chevron-right"></i>
-          </a>
-          {% endif %}
-          <a href="{{ url_for('admin.master_data') }}">
-            <span class="quick-action-icon quick-orange"><i class="fa-solid fa-database"></i></span>
-            <span><strong>Periksa data master</strong><small>Guru, siswa, dan kode arsip</small></span>
-            <i class="fa-solid fa-chevron-right"></i>
-          </a>
-        </div>
-      </section>
+      </header>
 
+      <ul class="dash-task-list">
+        {% if public_portal_url %}
+        <li>
+          <a href="{{ public_portal_url }}">
+            <span class="dash-task-icon blue"><i class="fa-solid fa-file-circle-plus"></i></span>
+            <span class="dash-task-copy">
+              <strong>Buat surat baru</strong>
+              <small>{{ 'Nomor otomatis atau manual' if role == 'admin' else 'Nomor otomatis' }}</small>
+            </span>
+            <span class="dash-chip blue">Baru</span>
+          </a>
+        </li>
+        {% endif %}
+        <li>
+          <a href="{{ url_for('admin.history', status='failed') }}">
+            <span class="dash-task-icon amber"><i class="fa-solid fa-triangle-exclamation"></i></span>
+            <span class="dash-task-copy">
+              <strong>Tinjau surat bermasalah</strong>
+              <small>{{ overview.status.failed }} gagal · {{ overview.status.rendering }} diproses</small>
+            </span>
+            <span class="dash-chip {{ 'danger' if overview.needs_attention else 'success' }}">{{ 'Prioritas' if overview.needs_attention else 'Aman' }}</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ url_for('admin.master_data') }}">
+            <span class="dash-task-icon blue"><i class="fa-solid fa-database"></i></span>
+            <span class="dash-task-copy">
+              <strong>Periksa data master</strong>
+              <small>Guru, siswa, dan kode arsip</small>
+            </span>
+            <span class="dash-chip neutral">{{ master_stats.guru + master_stats.murid }} data</span>
+          </a>
+        </li>
+        {% if role == 'admin' %}
+        <li>
+          <a href="{{ url_for('admin.templates') }}">
+            <span class="dash-task-icon soft"><i class="fa-solid fa-file-word"></i></span>
+            <span class="dash-task-copy">
+              <strong>Kelola template surat</strong>
+              <small>Perbarui template DOCX aktif</small>
+            </span>
+            <span class="dash-chip blue">{{ total_template_count }} aktif</span>
+          </a>
+        </li>
+        {% else %}
+        <li>
+          <a href="{{ url_for('admin.guide') }}">
+            <span class="dash-task-icon soft"><i class="fa-solid fa-circle-question"></i></span>
+            <span class="dash-task-copy">
+              <strong>Buka panduan TU</strong>
+              <small>Langkah operasional persuratan</small>
+            </span>
+            <span class="dash-chip neutral">Panduan</span>
+          </a>
+        </li>
+        {% endif %}
+      </ul>
     </aside>
   </div>
-
-  <section class="admin-panel admin-master-summary">
-    <div class="admin-panel-heading">
-      <div>
-        <span class="admin-section-kicker">Data master</span>
-        <h2>Cakupan data operasional</h2>
-      </div>
-      <a class="admin-text-link" href="{{ url_for('admin.master_data') }}">Lihat detail <i class="fa-solid fa-arrow-right"></i></a>
-    </div>
-    <div class="admin-master-cards">
-      <a href="{{ url_for('admin.master_data', kind='guru') }}">
-        <span><i class="fa-solid fa-users"></i></span>
-        <div><strong>{{ master_stats.guru }}</strong><small>Guru &amp; staf</small></div>
-      </a>
-      <a href="{{ url_for('admin.master_data', kind='murid') }}">
-        <span><i class="fa-solid fa-user-graduate"></i></span>
-        <div><strong>{{ master_stats.murid }}</strong><small>Siswa aktif</small></div>
-      </a>
-      <a href="{{ url_for('admin.master_data', kind='kode_arsip') }}">
-        <span><i class="fa-solid fa-bookmark"></i></span>
-        <div><strong>{{ master_stats.kode_arsip }}</strong><small>Kode arsip</small></div>
-      </a>
-      <a href="{{ url_for('admin.templates') if role == 'admin' else (public_portal_url ~ '?panel=templates' if public_portal_url else url_for('admin.guide')) }}">
-        <span><i class="fa-solid fa-layer-group"></i></span>
-        <div><strong>{{ total_template_count }}</strong><small>Template aktif</small></div>
-      </a>
-    </div>
-  </section>
+</div>
 {% endblock %}

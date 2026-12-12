@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
 </head>
-<body class="admin-page">
+<body class="admin-page{% block body_class %}{% endblock %}">
   <div class="admin-app-shell">
     <aside class="admin-sidebar">
       <div class="admin-brand-row">

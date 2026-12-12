@@ -11,7 +11,7 @@ from .. import database as db
 from ..config import DATE_RE, MAX_QUERY_LENGTH, TEMPLATE_KEY_RE, WIB
 from ..errors import RequestValidationError
 from ..security import USERNAME_RE
-from ..utils import _normalize_text, _now, format_admin_timestamp
+from ..utils import _normalize_text, _now, format_admin_timestamp, format_tanggal_indo
 
 
 def build_history_filter(
@@ -166,14 +166,37 @@ def load_history_detail(record_id: int) -> dict[str, Any] | None:
     return item
 
 
+ACTIVITY_WINDOW_DAYS = 30
+
+
+def _wib_date(value: Any) -> date | None:
+    """Normalisasi timestamp database (teks ISO atau datetime) ke tanggal WIB."""
+
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(WIB)
+    return parsed.date()
+
+
 def load_admin_overview() -> dict[str, Any]:
-    """Ambil ringkasan metrik dan 8 surat terbaru untuk dashboard TU/Admin."""
+    """Ambil ringkasan metrik, tren 30 hari, dan 8 surat terbaru untuk dashboard TU/Admin."""
 
     database = current_app.config["DATABASE"]
     postgres = db._is_postgres(database)
     history_table = db._table("riwayat_surat", postgres)
+    today = _now().date()
+    window_start = today - timedelta(days=ACTIVITY_WINDOW_DAYS - 1)
     month_start = _now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     next_month_start = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    previous_month_start = (month_start - timedelta(days=1)).replace(day=1)
     conn = db._connect_db(database)
     try:
         status_rows = conn.execute(
@@ -194,6 +217,28 @@ def load_admin_overview() -> dict[str, Any]:
         if month_row is None:
             raise RuntimeError("Database tidak mengembalikan ringkasan surat bulan berjalan")
         month_total = int(month_row["total"])
+        previous_month_row = conn.execute(
+            db._sql(
+                f"SELECT COUNT(*) AS total FROM {history_table} WHERE "
+                + (
+                    "created_at >= ? AND created_at < ?"
+                    if postgres
+                    else "datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)"
+                ),
+                postgres,
+            ),
+            (previous_month_start.isoformat(), month_start.isoformat()),
+        ).fetchone()
+        previous_month_total = int(previous_month_row["total"]) if previous_month_row else 0
+        # Tarik jendela lebih lebar agar konversi zona waktu offset dihitung di Python.
+        activity_rows = conn.execute(
+            db._sql(
+                f"SELECT created_at, status FROM {history_table} WHERE "
+                + ("created_at >= ?" if postgres else "datetime(created_at) >= datetime(?)"),
+                postgres,
+            ),
+            ((window_start - timedelta(days=2)).isoformat(),),
+        ).fetchall()
         recent_rows = conn.execute(
             f"""
             SELECT id, created_at, jenis_surat, nomor_surat, nama_pemohon,
@@ -220,11 +265,64 @@ def load_admin_overview() -> dict[str, Any]:
         item = dict(row)
         item["created_at_display"] = format_admin_timestamp(item.get("created_at"))
         recent.append(item)
+
+    buckets: dict[date, dict[str, int]] = {
+        window_start + timedelta(days=offset): {
+            "generated": 0,
+            "cancelled": 0,
+            "failed": 0,
+            "rendering": 0,
+        }
+        for offset in range(ACTIVITY_WINDOW_DAYS)
+    }
+    for row in activity_rows:
+        row_date = _wib_date(row["created_at"])
+        if row_date is None:
+            continue
+        bucket = buckets.get(row_date)
+        if bucket is None:
+            continue
+        status = str(row["status"] or "generated")
+        bucket[status if status in bucket else "generated"] += 1
+
+    activity: list[dict[str, Any]] = []
+    for day, counts in buckets.items():
+        activity.append(
+            {
+                "date": day.isoformat(),
+                "label": str(day.day),
+                "full_label": format_tanggal_indo(day.isoformat()),
+                "total": counts["generated"] + counts["cancelled"] + counts["failed"] + counts["rendering"],
+                "generated": counts["generated"],
+                "cancelled": counts["cancelled"],
+                "failed": counts["failed"],
+                "rendering": counts["rendering"],
+            }
+        )
+    activity_max = max((item["generated"] + item["cancelled"] for item in activity), default=0)
+    activity_generated = sum(item["generated"] for item in activity)
+    activity_cancelled = sum(item["cancelled"] for item in activity)
+    total = sum(status_counts.values())
+    success_rate = round(status_counts["generated"] / total * 100) if total else 0
+    month_delta = (
+        round((month_total - previous_month_total) / previous_month_total * 100)
+        if previous_month_total
+        else None
+    )
+
     return {
-        "total": sum(status_counts.values()),
+        "total": total,
         "month_total": month_total,
+        "previous_month_total": previous_month_total,
+        "month_delta": month_delta,
         "status": status_counts,
         "needs_attention": status_counts["failed"] + status_counts["rendering"],
+        "success_rate": success_rate,
+        "activity": activity,
+        "activity_max": activity_max,
+        "activity_generated": activity_generated,
+        "activity_cancelled": activity_cancelled,
+        "activity_window_days": ACTIVITY_WINDOW_DAYS,
         "recent": recent,
     }
 
